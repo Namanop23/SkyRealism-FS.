@@ -124,7 +124,7 @@ jobs:
           fi
           emulator -list-avds | grep -Fx bay
           adb start-server
-          emulator -avd bay -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 > /tmp/emu.log 2>&1 &
+          emulator -avd bay -no-audio -no-window -no-snapshot -no-boot-anim -gpu lavapipe -memory 4096 -cores 2 > /tmp/emu.log 2>&1 &
           trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
           emupid=$!
           sleep 4
@@ -137,6 +137,8 @@ jobs:
           adb shell getprop ro.product.cpu.abilist
           if ! adb shell getprop ro.product.cpu.abilist | grep -q arm64 ; then echo "ARM translation not present"; exit 0; fi
           adb shell wm size 720x1440
+          adb shell wm density 240
+          adb shell settings put secure immersive_mode_confirmations confirmed
           adb shell settings put system accelerometer_rotation 0
           adb shell settings put system user_rotation 1
           adb shell settings put system screen_off_timeout 600000
@@ -146,17 +148,30 @@ jobs:
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
           adb logcat -c
           adb shell am start -W -n "$activity" || true
-          sleep 26
+          for i in $(seq 1 32); do
+            sleep 2
+            if adb logcat -d -s godot:I | grep -F 'SkyRealism Bay flight deck loaded' ; then break; fi
+            if ! adb shell pidof "$package"; then break; fi
+          done
+          sleep 5
           mkdir -p screens
           adb exec-out screencap -p > screens/android.png
           adb shell input tap 224 602
           sleep 10
           adb exec-out screencap -p > screens/game.png
+          if ! adb logcat -d -s godot:I | grep -F "SkyRealism flight started"; then
+            adb shell input tap 1010 550
+            sleep 1
+            adb shell input tap 220 599
+            sleep 8
+            adb exec-out screencap -p > screens/retry.png
+          fi
           adb logcat -d -s godot:V Godot:V GodotApp:V AndroidRuntime:E libc:F DEBUG:F > /tmp/app.log
           sed -n '1,60p' /tmp/app.log
           grep -E "Command line|Project data|Vulkan|OpenGL|SCRIPT ERROR|[Ff]atal|signal |[Ff]ailed|Exception" /tmp/app.log | tail -40 || true
           adb shell dumpsys activity activities | grep 'ResumedActivity' | tail -3 || true
           adb shell pidof "$package"
+          grep -F 'SkyRealism flight started' /tmp/app.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

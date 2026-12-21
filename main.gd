@@ -43,6 +43,7 @@ func _ready():
     add_child(panel)
     panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     open_desk()
+    print("SkyRealism Bay flight deck loaded")
 
 func make_jet():
     if is_instance_valid(plane):
@@ -88,6 +89,7 @@ func start():
     position_camera(0.)
     radio.launch(Jet.FLEET[airframe][9])
     radio.tick(s)
+    print("SkyRealism flight started")
 
 func switch_page(page:String):
     panel.release_all()
