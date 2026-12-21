@@ -15,6 +15,8 @@ var rng:=RandomNumberGenerator.new()
 var land_noise:=FastNoiseLite.new()
 var day:=1.
 var flash:=0.
+var light_shader:=ShaderMaterial.new()
+var grass:=ShaderMaterial.new()
 var clock:=0.
 var last_weather:=-1
 var heat:=0.
@@ -31,8 +33,9 @@ var plane_light:=SpotLight3D.new()
 func setup():
     rng.seed=81172
     land_noise.seed=4092
-    land_noise.frequency=.00061
-    land_noise.fractal_octaves=5
+    land_noise.frequency=.000248
+    land_noise.fractal_octaves=4
+    land_noise.fractal_gain=.395
     var noise:=FastNoiseLite.new()
     noise.frequency=.012
     noise.fractal_octaves=5
@@ -47,6 +50,12 @@ func setup():
     walls.shader=preload("res://city.gdshader")
     asphalt.shader=preload("res://tarmac.gdshader")
     asphalt.set_shader_parameter("grain",noise_texture)
+    light_shader.shader=preload("res://lights.gdshader")
+    grass.shader=preload("res://grass.gdshader")
+    grass.set_shader_parameter("grain",noise_texture)
+    env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+    env.tonemap_exposure=1.04
+    env.tonemap_white=3.47
     env.background_mode=Environment.BG_SKY
     env.sky=Sky.new()
     env.sky.sky_material=sky_mat
@@ -95,8 +104,9 @@ func elevation(x:float,z:float)->float:
     var delta:=sin(x*.000855)*cos(z*.00051)
     var harbor:=smoothstep(3300.,5200.,z+absf(x)*.13)
     var scale:=smoothstep(1800.,6400.,absf(x)+maxf(0.,-z-1600.)*1.03)
-    var ridge:=maxf(0.,(h+.38+delta*.22)*1820.*scale)
-    var edge:=rim*(h*1020.-638.-harbor*1100.)
+    var ridge:=maxf(0.,(h+.44+delta*.22)*849.*scale)
+    ridge*=smoothstep(0.,1960.,maxf(absf(x)-2610.,-z-3220.))
+    var edge:=rim*(h*365.-331.-harbor*745.)
     if absf(x)<1230 and z>-3530: return maxf(-140.,-7.-(z-2600.)*.18) if z>2600 else -.56
     return maxf(-190.,ridge*(1.-harbor)+edge-1.)
 
@@ -109,8 +119,8 @@ func coast():
     for j in range(-77,78):
         var line:=[]
         for i in range(-77,78):
-            var x:=i*206.+rng.randf_range(-67,67)
-            var z:=j*206.+rng.randf_range(-67,67)
+            var x:=i*206.+rng.randf_range(-31,31)
+            var z:=j*206.+rng.randf_range(-31,31)
             var d:=Vector3(x,elevation(x,z),z)
             line.append(d)
             if i==-77 or j==-77: continue
@@ -119,21 +129,28 @@ func coast():
             var c:Vector3=previous[i+77]
             var h:float=(d.y+c.y+b.y+a.y)*.25
             if maxf(maxf(a.y,b.y),maxf(c.y,d.y))<-5.: continue
-            var base:Color=Color("85945c").lerp(Color("375744"),smoothstep(0,150.,h))
-            base=base.lerp(Color("7b7670"),smoothstep(260,690,h)).lerp(Color("e8edf5"),smoothstep(850,1030,h))
+            var base:Color=Color("838958").lerp(Color("405b50"),smoothstep(0,150.,h))
+            base=base.lerp(Color("817d78"),smoothstep(200,470,h)).lerp(Color("e8edf5"),smoothstep(515,689,h))
             if h<-2.7: base=Color("c4b187")
             base=base.lightened(rng.randf()*.054)
             g.quad(a,b,d,d,base)
             g.quad(a,d,c,c,base.darkened(.024))
         previous=line
+    # Average adjacent faces to soften distant terrain ridges.
+    var normals:={}
+    for i in g.verts.size():
+        var p:Vector3=g.verts[i]
+        normals[p]=normals.get(p,Vector3.ZERO)+g.normals[i]
+    for i in g.verts.size():
+        g.normals[i]=normals[g.verts[i]].normalized()
     g.finish(self,true,false)
     var park:=Geo.new()
-    sheet(park,-50,0,2180,4570,-.11,Color("748855"))
+    sheet(park,-50,0,1220,4570,-.11,Color("748855"))
     for i in 128:
         var x:=rng.randf_range(-1020,960)
         var z:=rng.randf_range(-2110,2110)
         sheet(park,x,z,57,202,-.103+i*.00014,Color("758853").lightened(rng.randf()*.048))
-    field=park.finish(self,true,false)
+    field=park.finish(self,true,false,grass)
 
 func airport():
     var ground:=Geo.new()
@@ -188,7 +205,8 @@ func airport():
         var bulb:=Geo.new()
         bulb.box(Vector3(-47.-i*5.,.92,1260),Vector3(2.75,1.7,2.1),Color.WHITE)
         papi.append(bulb.finish(self,false,false))
-    approach_lamps=lights.finish(self,false,false)
+    lights.lamp_boxes=true
+    approach_lamps=lights.finish(self,false,false,light_shader)
     ground.finish(self,true,false)
     marks.finish(self,true,false)
     terminal(islands)
@@ -246,10 +264,19 @@ func town():
                 if col==5: sheet(roads,sign_x*1510,z+64,1850,15,.039,Color("474b4e"))
                 if rng.randf()<.21 or (col>14 and row>7): continue
                 var density:=exp(-pow((x-1270.*sign_x)/695.,2)-pow((z+910.)/1210.,2))
-                var h:=rng.randf_range(9.,36.)+rng.randf_range(11.,205.)*density
+                var h:=rng.randf_range(9.,38.)+rng.randf_range(11.,242.)*density
                 var w:=rng.randf_range(34,74)
                 var l:=rng.randf_range(44,91)
-                var c:=Color("587892").lerp(Color("d9cabb"),rng.randf())
+                var c:=Color("54718d").lerp(Color("c2b7a7"),rng.randf())
+                var wall_width:=rng.randf_range(.92,1.38)
+                var wall_depth:=rng.randf_range(.85,1.315)
+                w*=wall_width
+                l*=wall_depth
+                var lot:=Color("5e686e").lerp(Color("878780"),rng.randf())
+                sheet(roads,x,z,119.,119.,.0,lot)
+                if h<65. and w<65.:
+                    var extra_height:=h*.48
+                    city.box(Vector3(x+43,extra_height*.5,z+12),Vector3(19,extra_height,44),c.darkened(.113))
                 city.box(Vector3(x,h*.5-4.,z),Vector3(w,h+8,l),c)
                 if h>73:
                     city.box(Vector3(x,h+3,z),Vector3(w*.61,7,l*.49),c.darkened(.13))
@@ -359,14 +386,15 @@ func lighting(s):
     if last_weather!=s.weather:
         asphalt.set_shader_parameter("wet",1. if s.weather in [2,3] else 0.)
         asphalt.set_shader_parameter("snow",float(s.weather==5))
-        field.material_override.albedo_color=Color(2.1,1.85,3.3) if s.weather==5 else Color.WHITE
+        grass.set_shader_parameter("snow",float(s.weather==5))
         last_weather=s.weather
     env.ambient_light_color=Color("88a6df").lerp(Color("c6ddff"),day)
-    env.ambient_light_energy=.23+.44*day+flash
+    env.ambient_light_energy=.19+.328*day+flash
+    light_shader.set_shader_parameter("night",1.-day)
     env.fog_light_color=horizon
     env.fog_light_energy=.66+.36*day
-    env.fog_density=[.000086,.000119,.000237,.00032,.000975,.000386][s.weather]
+    env.fog_density=[.000132,.000165,.00027,.000382,.000975,.000407][s.weather]
     sun.look_at(-dir if y>0 else dir,Vector3.UP)
     sun.light_color=Color("b8d3ff") if y<0 else Color("fff4dc").lerp(Color("ffb272"),dusk)
-    sun.light_energy=(.12+1.18*day)*(1.-storm*.81)+flash*2.08
+    sun.light_energy=(.106+.718*day)*(1.-storm*.81)+flash*2.08
 

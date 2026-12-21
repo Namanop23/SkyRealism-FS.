@@ -20,5 +20,6 @@ void fragment(){
     float s=max(0.,dot(reflect(-v,N),sun_direction));
     float depth=texture(ripples,p.xz*.00028).r;
     vec3 sea=mix(vec3(.003,.053,.099),vec3(.014,.24,.236),smoothstep(.21,.95,depth))*light;
+    if(OUTPUT_IS_SRGB){sea=pow(sea,vec3(.4545));}
     ALBEDO=mix(sea*(.89+.21*n.x+.072*m.x),tint,.72*f)+glint*(.19*pow(s,15.)+1.28*pow(s,288.));
 }

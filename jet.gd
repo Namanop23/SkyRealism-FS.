@@ -169,7 +169,12 @@ func fuselage():
         label.double_sided=false
         label.pixel_size=minf(r*.0047,.228*L/(label.text.length()*55.))
         label.rotation.y=side*PI*.5
-        label.position=Vector3(side*r*.925,r*(.385 if kind!=5 else .188),-L*.239)
+        label.position=Vector3(side*r*.925,r*.444,-L*.239)
+        label.rotate_object_local(Vector3.RIGHT,-.439)
+        if kind==7:
+            label.position=Vector3(side*r*1.017,r*.45,-L*.241)
+        if kind==5:
+            label.position.y=.21*r
         if kind==5: label.position.x=side*r*1.01
         add_child(label)
         letters.append(label)

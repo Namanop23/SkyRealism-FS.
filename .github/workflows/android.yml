@@ -46,6 +46,9 @@ jobs:
           godot --headless --path . --script res://tests/preview.gd 2>&1 | tee /tmp/check.log
           grep -q "View tests complete" /tmp/check.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/check.log ; then exit 1; fi
+          godot --headless --path . --script res://tests/controls.gd 2>&1 | tee /tmp/inputs.log
+          grep -q "Control tests completed with 0 errors" /tmp/inputs.log
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/inputs.log ; then exit 1; fi
           ls -lh ~/.local/share/godot/export_templates/4.4.1.stable/android*
           ls -l "$ANDROID_HOME/build-tools"
           sed -i 's|custom_template/debug=""|custom_template/debug="'"$HOME"'/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"|' export_presets.cfg
@@ -75,7 +78,12 @@ jobs:
           if ! command -v xvfb-run ; then sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dri ; fi
           godot --headless --editor --import --path .
           mkdir -p "$RUNNER_TEMP/views"
-          xvfb-run -a -s '-screen 0 1600x900x24' godot --display-driver x11 --rendering-method gl_compatibility --audio-driver Dummy --path . --script res://tests/preview.gd 2>&1 | tee /tmp/view.log
+          method=gl_compatibility
+          if ls /usr/share/vulkan/icd.d/lvp*.json 1>/dev/null 2>&1 ; then
+            export VK_ICD_FILENAMES="$(ls /usr/share/vulkan/icd.d/lvp*.json | head -n1)"
+            method=mobile
+          fi
+          xvfb-run -a -s '-screen 0 1600x900x24' godot --display-driver x11 --rendering-method "$method" --audio-driver Dummy --path . --script res://tests/preview.gd 2>&1 | tee /tmp/view.log
           grep -q "View tests complete" /tmp/view.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' /tmp/view.log ; then exit 1; fi
       - uses: actions/upload-artifact@v4

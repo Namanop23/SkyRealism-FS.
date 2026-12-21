@@ -63,7 +63,7 @@ func open_desk():
     make_jet()
     s=Flight.new()
     s.configure(airframe,2,weather,HOURS[hour],plane.wheel_height)
-    s.pos=Vector3(2340,447,-3150)
+    s.pos=Vector3(2260,755,467)
     s.actions.clear()
     s.legs=0
     s.flap_amount=0
@@ -139,15 +139,16 @@ func position_camera(dt:float):
     plane.animate(dt,s)
     view.near=.47
     if not in_flight:
-        var yaw:= -1.78
+        var yaw:= -1.31
         var b:=Basis(Vector3.UP,yaw)
         plane.basis=b*Basis.from_euler(Vector3(.034,0,-.119+.036*sin(.216*t)))
         view.fov=32.
-        var angle:float=-2.19+.21*sin(t*.10)
+        var angle:float=-2.46+.18*sin(t*.12)
         var arm:=b*Vector3(sin(angle),.18+.055*sin(t*.147),cos(angle)).normalized()
         var right:=Vector3.UP.cross(arm).normalized()
-        var focus:Vector3=s.pos-right*span*.297+Vector3.UP*span*.024
-        view.position=focus+arm*span*1.29
+        var extent:=maxf(span,length*.91)
+        var focus:Vector3=s.pos-right*extent*.339+Vector3.UP*extent*.012
+        view.position=focus+arm*extent*1.675
         view.look_at(focus)
         return
     var yaw_basis:=Basis(Vector3.UP,-s.hdg)
