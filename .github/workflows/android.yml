@@ -78,11 +78,11 @@ jobs:
           if ! command -v xvfb-run ; then sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dri ; fi
           godot --headless --editor --import --path .
           mkdir -p "$RUNNER_TEMP/views"
-          if ! ls /usr/share/vulkan/icd.d/lvp*.json 1>/dev/null 2>&1 ; then
+          if grep -q 'rendering_method.mobile="mobile"' project.godot && ! ls /usr/share/vulkan/icd.d/lvp*.json 1>/dev/null 2>&1 ; then
             (sudo apt-get -qq update && sudo apt-get -qq install -y mesa-vulkan-drivers libvulkan1) || echo "Using OpenGL preview"
           fi
           method=gl_compatibility
-          if ls /usr/share/vulkan/icd.d/lvp*.json 1>/dev/null 2>&1 ; then
+          if grep -q 'rendering_method.mobile="mobile"' project.godot && ls /usr/share/vulkan/icd.d/lvp*.json 1>/dev/null 2>&1 ; then
             export VK_ICD_FILENAMES="$(ls /usr/share/vulkan/icd.d/lvp*.json | head -n1)"
             method=mobile
           fi
@@ -137,18 +137,25 @@ jobs:
           adb shell getprop ro.product.cpu.abilist
           if ! adb shell getprop ro.product.cpu.abilist | grep -q arm64 ; then echo "ARM translation not present"; exit 0; fi
           adb shell wm size 720x1440
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 1
+          adb shell settings put system screen_off_timeout 600000
           adb shell input keyevent 82
           adb install -r SkyRealism.apk
           package=org.skyrealism.fs.bay
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
-          adb shell am start -W -n "$activity" || adb logcat -d -s godot:I AndroidRuntime:E | tail -45
+          adb logcat -c
+          adb shell am start -W -n "$activity" || true
           sleep 26
           mkdir -p screens
           adb exec-out screencap -p > screens/android.png
           adb shell input tap 224 602
           sleep 10
           adb exec-out screencap -p > screens/game.png
-          adb logcat -d -s godot:I AndroidRuntime:E | tail -50
+          adb logcat -d -s godot:V Godot:V GodotApp:V AndroidRuntime:E libc:F DEBUG:F > /tmp/app.log
+          sed -n '1,60p' /tmp/app.log
+          grep -E "Command line|Project data|Vulkan|OpenGL|SCRIPT ERROR|[Ff]atal|signal |[Ff]ailed|Exception" /tmp/app.log | tail -40 || true
+          adb shell dumpsys activity activities | grep 'ResumedActivity' | tail -3 || true
           adb shell pidof "$package"
       - uses: actions/upload-artifact@v4
         if: always()
