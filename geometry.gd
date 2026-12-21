@@ -1,0 +1,71 @@
+extends RefCounted
+# Batch static surfaces into a single draw per material.
+var verts := PackedVector3Array()
+var cols := PackedColorArray()
+var normals := PackedVector3Array()
+var idx := PackedInt32Array()
+
+func quad(a: Vector3,b: Vector3,c: Vector3,d: Vector3,col: Color, normal:=Vector3.ZERO):
+    var i := verts.size()
+    var n := normal
+    if n.is_zero_approx(): n=(b-a).cross(c-a).normalized()
+    verts.append_array(PackedVector3Array([a,b,c,d]))
+    cols.append_array(PackedColorArray([col,col,col,col]))
+    normals.append_array(PackedVector3Array([n,n,n,n]))
+    idx.append_array(PackedInt32Array([i,i+2,i+1,i,i+3,i+2]))
+
+func box(p: Vector3,sz: Vector3,col: Color, basis:=Basis.IDENTITY):
+    var x := basis.x*(sz.x*.5)
+    var y := basis.y*(sz.y*.5)
+    var z := basis.z*(sz.z*.5)
+    quad(p-x+y-z,p-x+y+z,p+x+y+z,p+x+y-z,col,basis.y)
+    quad(p-x-y-z,p+x-y-z,p+x-y+z,p-x-y+z,col,-basis.y)
+    quad(p-x-y+z,p+x-y+z,p+x+y+z,p-x+y+z,col,basis.z)
+    quad(p+x-y-z,p-x-y-z,p-x+y-z,p+x+y-z,col,-basis.z)
+    quad(p+x-y+z,p+x-y-z,p+x+y-z,p+x+y+z,col,basis.x)
+    quad(p-x-y-z,p-x-y+z,p-x+y+z,p-x+y-z,col,-basis.x)
+
+func beam(a: Vector3,b: Vector3,w: float,h: float,col: Color):
+    var z := (b-a).normalized()
+    var x := (Vector3.UP if absf(z.y)<0.98 else Vector3.RIGHT).cross(z).normalized()
+    box((a+b)*.5,Vector3(w,h,a.distance_to(b)),col,Basis(x,z.cross(x),z))
+
+func arrays() -> ArrayMesh:
+    var data := []
+    data.resize(Mesh.ARRAY_MAX)
+    data[Mesh.ARRAY_VERTEX]=verts
+    data[Mesh.ARRAY_NORMAL]=normals
+    data[Mesh.ARRAY_COLOR]=cols
+    data[Mesh.ARRAY_INDEX]=idx
+    var out := ArrayMesh.new()
+    out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+    return out
+
+func finish(parent: Node3D,lit:=true,shadows:=true,custom: Material=null) -> MeshInstance3D:
+    var obj := MeshInstance3D.new()
+    obj.mesh=arrays()
+    if custom!=null:
+        obj.material_override=custom
+    else:
+        var mat:=StandardMaterial3D.new()
+        mat.vertex_color_use_as_albedo=true
+        mat.vertex_color_is_srgb=true
+        mat.roughness=.69
+        mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+        if not lit: mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+        obj.material_override=mat
+    if not shadows: obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(obj)
+    return obj
+
+static func instances(parent: Node3D, source: Mesh, poses: Array, shadows:=false) -> MultiMeshInstance3D:
+    var obj:=MultiMeshInstance3D.new()
+    var mm:=MultiMesh.new()
+    mm.transform_format=MultiMesh.TRANSFORM_3D
+    mm.mesh=source
+    mm.instance_count=poses.size()
+    for i in poses.size(): mm.set_instance_transform(i,poses[i])
+    obj.multimesh=mm
+    if not shadows: obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(obj)
+    return obj

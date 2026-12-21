@@ -1,0 +1,513 @@
+extends Control
+const Flight=preload("res://flight.gd")
+const Jet=preload("res://jet.gd")
+const INK=Color("081521")
+const BASE=Color("0c2032")
+const MIST=Color("b2c8d7")
+const WHITE=Color("f2f8fc")
+const LIME=Color("cefc72")
+const AQUA=Color("70e1e4")
+const AMBER=Color("ffb868")
+const RED=Color("ff755d")
+const GREY=Color("24394b")
+const SHADE=Color("071525db")
+var root
+var s
+var w:=1280.
+var h:=720.
+var mid:=640.
+var pad:=40.
+var font:Font
+var buttons:={}
+var held:={}
+var startpos:={}
+var drag_origin:=Vector2.ZERO
+var styles:={}
+var stick:=Vector2.ZERO
+var power:=Vector2.ZERO
+var blink:=0.
+var gradient:=GradientTexture1D.new()
+var lower:=GradientTexture2D.new()
+
+func _ready():
+    font=ThemeDB.fallback_font
+    mouse_filter=Control.MOUSE_FILTER_IGNORE
+    var shade:=Gradient.new()
+    shade.colors=PackedColorArray([Color("05111dfb"),Color("071625e5"),Color("091a2c00")])
+    shade.offsets=PackedFloat32Array([0,.525,1])
+    gradient.gradient=shade
+    var down:=Gradient.new()
+    down.colors=PackedColorArray([Color("04101e00"),Color("061324dd")])
+    lower.gradient=down
+    lower.fill_from=Vector2(.5,0)
+    lower.fill_to=Vector2(.5,1)
+    lower.width=4
+    lower.height=128
+
+func box(x:float,y:float,bw:float,bh:float,c:Color,r:=10,edge:=Color.TRANSPARENT):
+    var k:=str(c)+str(r)+str(edge)
+    if not styles.has(k):
+        var style:=StyleBoxFlat.new()
+        style.bg_color=c
+        style.set_corner_radius_all(r)
+        if edge.a>.01:
+            style.border_color=edge
+            style.set_border_width_all(1)
+        styles[k]=style
+    draw_style_box(styles[k],Rect2(x,y,bw,bh))
+
+func label(value,x:float,y:float,fs:=20,c:=WHITE,bw:=0.,align:=0,bold:=false):
+    var txt:=str(value)
+    if bw>0:
+        var full:=font.get_string_size(txt,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+        if full>bw: fs=maxi(10,floori(fs*bw/full))
+        if align!=0: x+=(bw-font.get_string_size(txt,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x)*(.5 if align==1 else 1.)
+    var p:=Vector2(roundf(x),roundf(y+.324*fs))
+    draw_string(font,p,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,c)
+    if bold: draw_string(font,p+Vector2(.73,0),txt,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,c)
+
+func centre(value,x:float,y:float,fs:=20,c:=WHITE,bw:=225.,strong:=false):
+    label(value,x-bw*.5,y,fs,c,bw,1,strong)
+
+func line(a:Vector2,b:Vector2,c:=WHITE,width:=2.):
+    draw_line(a,b,c,width,true)
+
+func poly(points:Array,c:Color):
+    draw_colored_polygon(PackedVector2Array(points),c)
+
+func hit(k:String,x:float,y:float,bw:float,bh:float):
+    buttons[k]=Rect2(x,y,bw,bh)
+
+func button(k:String,v,x:float,y:float,bw:float,bh:float,active:=false,fs:=19):
+    hit(k,x,y,bw,bh)
+    var down:=held.values().has(k)
+    box(x,y,bw,bh,LIME if active else (GREY if down else SHADE),10,Color("abcde53c") if not active else Color.TRANSPARENT)
+    label(v,x+7,y+.5*bh,fs,INK if active else WHITE,bw-14,1,true)
+
+func arrow(at:Vector2,dir:float,col:=WHITE,scale_f:=1.):
+    line(at+Vector2(-5*dir,-8)*scale_f,at+Vector2(3*dir,0)*scale_f,col,2.6)
+    line(at+Vector2(3*dir,0)*scale_f,at+Vector2(-5*dir,8)*scale_f,col,2.6)
+
+func icon(at:Vector2,sz:float,c:Color):
+    poly([at+Vector2(-.52,.12)*sz,at+Vector2(.53,-.47)*sz,at+Vector2(.047,.396)*sz,at+Vector2(-.037,.038)*sz],c)
+    poly([at+Vector2(-.047,.038)*sz,at+Vector2(.53,-.47)*sz,at+Vector2(.047,.396)*sz],AQUA)
+    line(at+Vector2(-.45,.32)*sz,at+Vector2(-.22,.163)*sz,c,sz*.065)
+
+func _draw():
+    s=root.s
+    w=size.x
+    h=size.y
+    mid=w*.5
+    pad=clampf(w*.034,38.,86.)
+    buttons.clear()
+    if not root.in_flight: desk()
+    else:
+        precipitation()
+        if s.camera==1: cockpit()
+        elif s.camera in [2,3]: window_frame()
+        if root.show_hud: hud()
+        elif root.screen=="": button("hud","HUD",pad,18,75,44)
+    if root.screen not in ["desk",""]:
+        var page:String=root.screen
+        buttons.clear()
+        if page in ["cam","ap","atc"]:
+            hit("back",0,0,w,h)
+            popover(page)
+        else:
+            draw_rect(Rect2(0,0,w,h),Color("03101cc7"))
+            sheet(page)
+
+func desk():
+    draw_texture_rect(gradient,Rect2(0,0,maxf(w*.595,750.),h),false)
+    draw_texture_rect(lower,Rect2(0,h-237,w,237),false)
+    var x:=pad+20.
+    var y:float=(h-720.)*.5
+    var cw:=405.
+    icon(Vector2(x+19,55+y),39,LIME)
+    label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
+    label("F S    /    0 2",x+250,55+y,14,AQUA,151)
+    label("M E R I D I A N    B A Y",x,140+y,18,LIME,399,0,true)
+    label("Flight deck",x-3,193+y,54,WHITE,421,0,true)
+    selector("prev","next","AIRCRAFT    /    %02d  OF  08"%(root.airframe+1),Jet.FLEET[root.airframe][0],x,246+y,cw)
+    selector("paint-","paint+","AIRLINE",root.plane.scheme,x,336+y,cw)
+    var choices:=[["mode","START",Flight.STARTS[root.mode],177.],["wx","WEATHER",Flight.WEATHERS[root.weather],115.],["time","TIME",root.TIMES[root.hour],103.]]
+    var px:=x
+    for row in choices:
+        var ww:float=row[3]
+        hit(row[0],px,433+y,ww,74)
+        box(px,433+y,ww,74,Color("192e40c8"),11,Color("adcde239"))
+        label(row[1],px+12,452+y,13,MIST,ww-24,0,true)
+        label(row[2],px+12,481+y,19,WHITE,ww-22,0,true)
+        px+=ww+5.
+    var desc:String=["Runway 36   /   Ready for departure","Runway 36   /   Auto land engaged","Over the coast   /   Autopilot engaged"][root.mode]
+    label(desc,x+2,537+y,17,MIST,cw)
+    hit("start",x,566+y,cw,70)
+    box(x,566+y,cw,70,LIME,13)
+    label("Start flight",x+24,601+y,25,INK,260,0,true)
+    arrow(Vector2(x+cw-34,601+y),1.,INK,1.21)
+    hit("help",x-5,650+y,196,57)
+    label("How to fly",x+2,675+y,18,WHITE,174,0,true)
+    hit("credits",x+224,650+y,cw-216,57)
+    label("Credits",x+227,675+y,18,MIST,cw-227,2)
+    button("sound","Sound off" if root.radio.muted else "Sound on",w-pad-130.,30+y,130,49)
+    var posx:=w-pad-401.
+    var stats:=[["SPAN","%.1f m"%root.plane.span],["LENGTH","%.1f m"%root.plane.body_length],["ENGINES","4" if root.airframe in [5,7] else "2"]]
+    for row in stats:
+        label(row[0],posx,615+y,14,MIST,116,2,true)
+        label(row[1],posx,647+y,26,WHITE,116,2,true)
+        posx+=140.
+
+func selector(pk:String,nk:String,tag:String,value:String,x:float,y:float,bw:float):
+    box(x,y,bw,80,Color("172d41cc"),11,Color("b7dbfc43"))
+    label(tag,x+17,y+22,14,MIST,bw-145,0,true)
+    label(value,x+16,y+53,25,WHITE,bw-134,0,true)
+    hit(pk,x+bw-115,y,55,80)
+    hit(nk,x+bw-60,y,60,80)
+    hit(nk+"body",x,y,bw-115,80)
+    for sign_x in [-1,1]:
+        var p:=Vector2(x+bw-58+sign_x*26.,y+40)
+        box(p.x-22,p.y-23,44,46,Color("abcde113"),10)
+        arrow(p,sign_x)
+
+func precipitation():
+    if s.weather not in [2,3,5]: return
+    var flakes:bool=s.weather==5
+    var t:float=s.time
+    for n in (197 if s.weather==3 else 117):
+        var d:float=.4+fmod(n*.674,1.)
+        var y:=fposmod(n*173.47+t*d*(103. if flakes else 927.),h+39.)-26.
+        var x:=fposmod(n*371.6-t*(53. if flakes else 263.)+cos(n*38.+t)*9.,w)
+        if flakes: draw_circle(Vector2(x,y),1.95*d,Color(1.,1.,1.,.42))
+        else: line(Vector2(x,y),Vector2(x-5*d,y+23*d),Color(.81,.93,1.,.256),1.24)
+    if root.world.flash>0: draw_rect(Rect2(0,0,w,h),Color(.87,.92,1.,.48*root.world.flash))
+
+func window_frame():
+    for i in 3:
+        var c:Color=[Color("818c9b"),GREY,INK][i]
+        var n:float=16+i*24
+        for sign_x in [-1,1]:
+            var p:=Vector2(0 if sign_x==-1 else w,h*.5)
+            draw_arc(p-Vector2(sign_x*430,0),506.-n,(-.83 if sign_x==1 else PI-.83),(.83 if sign_x==1 else PI+.83),64,c,26.,true)
+
+func cockpit():
+    var y:=h-324.
+    var steel:=Color("414e5e")
+    var edge:=Color("18232e")
+    for d in [-1,1]:
+        var x:float=mid+d*.356*w
+        poly([Vector2(x-d*128,0),Vector2(x-d*72,0),Vector2(x+d*70,y+65),Vector2(x+d*19,y+65)],edge)
+        poly([Vector2(x-d*125,0),Vector2(x-d*109,0),Vector2(x+d*31,y+65),Vector2(x+d*18,y+65)],steel)
+        var end:float=mid+d*w*.5
+        poly([Vector2(end,y-29),Vector2(x+d*16,y+18),Vector2(x,y+68),Vector2(end,h)],edge)
+    poly([Vector2(0,y+64),Vector2(mid-429,y+6),Vector2(mid+429,y+6),Vector2(w,y+64),Vector2(w,h),Vector2(0,h)],Color("192330"))
+    box(mid-431,y+5,862,320,Color("293746"),35)
+    box(mid-464,y,928,65,Color("0c151f"),22,Color("526476"))
+    var settings:=[["SPD","%03d"%s.spd_sel],["HDG","%03d"%s.hdg_sel],["ALT","%05d"%s.alt_sel],["V/S","%+04d"%roundi(s.vz*196.85)]]
+    for i in 4:
+        var x:=mid-301.+i*155.
+        box(x,y+10,113,44,Color("182332"),4)
+        label(settings[i][0],x+6,y+22,11,MIST)
+        label(settings[i][1],x+7,y+37,19,AMBER,94,2,true)
+        draw_circle(Vector2(x+132,y+33),14,steel)
+        draw_circle(Vector2(x+132,y+32),9,Color("8291a1"))
+        line(Vector2(x+132,y+32),Vector2(x+137,y+25),WHITE,2)
+    for i in [-1,1]:
+        var x:float=mid+i*384
+        for j in 4:
+            draw_circle(Vector2(x-36+j*24,y+36),9,steel)
+            line(Vector2(x-36+j*24,y+36),Vector2(x-39+j*24,y+29),WHITE,1.4)
+        centre("LIGHTS" if i==-1 else "RADIO",x,y+16,11,MIST)
+    for i in 3:
+        var x:=mid-303.+i*207
+        box(x-5,y+74,200,163,Color("0e1721"),8,Color("657488"))
+        box(x+2,y+82,186,145,Color("030a10"),3)
+        for j in 6:
+            draw_circle(Vector2(x-1,y+95+19*j),1.45,MIST)
+        if i==0:
+            var p:=Vector2(x+95,y+155)
+            var r:=62.
+            draw_circle(p,r,Color("2377ac"))
+            var angle:float=s.bank
+            var off:=asin(clampf(s.pitch*2.32,-.91,.91))
+            var arc:=PackedVector2Array()
+            for j in 33: arc.append(p+Vector2.from_angle(angle+off+(PI-2.*off)*j/32.)*r)
+            draw_colored_polygon(arc,Color("9a5433"))
+            line(arc[0],arc[32],WHITE,1.8)
+            for j in range(-3,4):
+                var mark:=Vector2(0,sin(off)*r+j*11.).rotated(angle)
+                var dx:=Vector2(14 if j%2==0 else 7,0).rotated(angle)
+                if mark.length()<53: line(p+mark-dx,p+mark+dx,WHITE,1.27)
+            for d in [-1,1]:
+                line(p+Vector2(9*d,0),p+Vector2(d*36,0),LIME,3.)
+                line(p+Vector2(9*d,0),p+Vector2(d*9,7),LIME,3.)
+                box(x+(5 if d<0 else 144),y+104,40,106,Color("233547ea"),2)
+                for j in 5:
+                    var reading:float=s.speed*1.94384+j*10.-20. if d<0 else s.agl()*3.281+j*100.-200.
+                    if reading>=0:
+                        centre(roundi(reading),p.x+d*69,p.y+42-j*21,14 if j==2 else 10,LIME if j==2 else WHITE,38.,j==2)
+            centre("ILS" if s.ils else ("AP 1" if s.ap else "MAN"),p.x,y+93,12,LIME)
+        if i==1:
+            var p:=Vector2(x+95,y+175)
+            for n in [39,70,88]:
+                draw_arc(p,n,PI*1.05,PI*1.95,45,Color("4d7479"),1.2,true)
+            for j in range(-6,7):
+                var unit:=Vector2.from_angle(-PI*.5+j*.195)
+                line(p+unit*81.,p+unit*88.,WHITE,1.4)
+            line(p,p+Vector2(0,-78),Color("52737b"),1.)
+            var aim:float=wrapf(s.course_to_strip()-s.hdg,-PI,PI)
+            var end:=p+Vector2(sin(aim),-cos(aim))*clampf(s.distance_nm()*16.,15.,64.)
+            end.y=minf(y+215,end.y)
+            line(p,end,Color("e48cff"),2.)
+            draw_circle(end,3.,LIME)
+            poly([p+Vector2(0,-10),p+Vector2(-5,6),p,p+Vector2(5,6)],WHITE)
+            centre("%03d"%roundi(fposmod(rad_to_deg(s.hdg),360.)),p.x,y+103,16,LIME)
+            centre("RW36     %.1f NM"%s.distance_nm(),p.x,y+215,14,AQUA)
+        if i==2:
+            for j in 2:
+                var p:=Vector2(x+52+85*j,y+139)
+                draw_arc(p,27,-PI*.98,.043,32,GREY,4.,true)
+                draw_arc(p,27,-PI*.98,-PI*.98+PI*float(s.power),32,LIME,4.,true)
+                centre("%02.1f"%(s.power*100.),p.x,p.y,16,LIME)
+                centre("N1  •  %d"%(j+1),p.x,p.y-40,11,MIST)
+            label("GEAR",x+15,y+170,13,MIST)
+            label("DOWN" if s.gear else "UP",x+93,y+170,14,LIME)
+            label("FLAPS",x+15,y+190,13,MIST)
+            label(["0","1","2","FULL"][s.flap],x+93,y+190,14,LIME)
+            centre("SPEED BRAKE" if s.spoilers else "ENG NORMAL",x+96,y+214,12,AMBER if s.spoilers else LIME)
+    for j in [-1,1]:
+        var px:float=mid+j*355
+        for n in 4:
+            box(px-15,y+92+n*33,30,18,edge,3,steel)
+            line(Vector2(px-7,y+101+n*33),Vector2(px+7,y+101+n*33),AMBER if n==0 else MIST,1.6)
+
+func hud():
+    var speed:float=s.speed*1.943844
+    var hdg:=roundi(fposmod(rad_to_deg(s.hdg),360.))%360
+    var top:=15.
+    var sp:bool=s.stall or speed>400. if not s.ground else false
+    button("pause","II",pad,top,60,55,false,24)
+    button("conditions",Flight.WEATHERS[s.weather]+"  "+clock_text(),pad+69,top,146,55,false,17)
+    var metrics:=[["KNOTS","%03d"%roundi(speed)],["ALT  FT","%d"%roundi(s.agl()*3.28084)],["HDG","%03d°"%hdg],["FT / MIN","%+d"%roundi(s.vz*196.85)],["G LOAD","%.2f"%s.g_force]]
+    box(mid-304,top,608,63,SHADE,14,Color("b7deef45"))
+    for i in metrics.size():
+        var x:=mid+(i-2)*117.
+        centre(metrics[i][0],x,top+15,13,AQUA,110,true)
+        centre(metrics[i][1],x,top+41,25,RED if sp and i==0 else WHITE,110,true)
+        if i!=4: line(Vector2(x+58,top+15),Vector2(x+58,top+49),Color("bddbeb32"),1)
+    button("atc","ATC",w-pad-217,top,75,55,root.screen=="atc")
+    button("cam",Flight.VIEWS[s.camera],w-pad-134,top,134,55,root.screen=="cam",18)
+    if root.screen!="": return
+    if root.radio.caption!="":
+        var text:String=root.radio.caption
+        var wide:=clampf(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+193,608.,w-2*pad)
+        box(mid-wide*.5,89,wide,43,Color("061624db"),8)
+        label(root.radio.speaker,mid-wide*.5+12,110,14,LIME,139,0,true)
+        label(text,mid-wide*.5+159,110,17,WHITE,wide-174)
+    if s.camera==0:
+        var p:=Vector2(mid,h*.345)
+        for d in [-1,1]:
+            line(p+Vector2(13*d,0),p+Vector2(41*d,0),Color("172b4391"),4.7)
+            line(p+Vector2(13*d,0),p+Vector2(41*d,0),WHITE,2.1)
+            line(p+Vector2(13*d,0),p+Vector2(13*d,7),WHITE,2.)
+        draw_circle(p,3.,LIME)
+    if s.camera==4: centre("Drag to orbit",mid,160,17,WHITE)
+    if s.status==4 and s.camera in [0,1] and not s.ground:
+        var p:=Vector2(mid,h*.386)
+        var glideslope:=clampf((s.agl()-(s.pos.z-1260.)*.0524)*1.2,-59.,59.)
+        for j in range(-2,3):
+            draw_circle(p+Vector2(123,30*j),2.6,WHITE)
+            draw_circle(p+Vector2(30*j,75),2.6,WHITE)
+        draw_circle(p+Vector2(123,glideslope),6.,Color("ef81ff"))
+        draw_circle(p+Vector2(clampf(-s.pos.x,-60.,60.),75),6.,Color("ef81ff"))
+    stick=Vector2(pad+99,h-190)
+    power=Vector2(w-pad-58.,h-222)
+    box(power.x-49,power.y-147,98,297,Color("081a29b4"),21,Color("aad9ee66"))
+    centre("THR",power.x,power.y-121,16,MIST,70,true)
+    line(power-Vector2(0,92),power+Vector2(0,90),Color("ccdef368"),6.)
+    var yy:float=power.y+90.-182.*s.gas
+    line(Vector2(power.x,power.y+90),Vector2(power.x,yy),LIME,6.)
+    for k in 6:
+        var pos:=power+Vector2(23,90.-k*36.4)
+        line(pos,pos+Vector2(7,0),MIST,1.)
+    box(power.x-35,yy-16,70,32,WHITE,8)
+    line(Vector2(power.x-18,yy),Vector2(power.x+18,yy),GREY,3.)
+    centre("%d%%"%roundi(s.gas*100.),power.x,power.y+124,21,WHITE,96,true)
+    hit("power",power.x-62,power.y-120,124,240)
+    draw_circle(stick,97,Color("00152866"))
+    draw_arc(stick,96,0,TAU,68,Color("d3f7ff91"),2.,true)
+    line(stick-Vector2(0,79),stick+Vector2(0,79),Color("ffeedd69"),1.65)
+    line(stick-Vector2(79,0),stick+Vector2(79,0),Color("ffeedd69"),1.65)
+    draw_circle(stick+s.stick*74.,32,Color("bcd6e685"))
+    draw_circle(stick+s.stick*74.,23,Color("ecf9ffdb"))
+    centre("PULL UP",stick.x,stick.y+73,12,WHITE,103,true)
+    hit("stick",stick.x-114,stick.y-112,228,222)
+    button("left","RUD  L",pad,h-74,91,58,false,16)
+    button("right","RUD  R",pad+99,h-74,91,58,false,16)
+    button("rev","REV",w-pad-241,h-74,108,58,s.reverse,18)
+    button("brk","BRAKE",w-pad-125,h-74,125,58,s.brakes,18)
+    var controls:=[["gear","Gear "+("↓" if s.gear else "↑"),s.gear],["flap","Flaps "+["0","1","2","FULL"][s.flap],s.flap>0],["spoiler","Spoilers",s.spoilers],["ap","AP  •  ILS" if s.ils else "AP",s.ap]]
+    for i in 4:
+        var row:Array=controls[i]
+        button(row[0],row[1],mid-285+144*i,h-72,136,55,row[2],18)
+    var note:String=s.advice()
+    if (root.help or s.notice_time>0 or s.stall or s.status==6) and note!="":
+        var bw:=clampf(font.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+44,230,641)
+        var y:float=142 if s.camera==1 else h-130
+        box(mid-bw*.5,y,bw,41,SHADE,13)
+        centre(note,mid,y+20,17,RED if s.stall else WHITE,bw-22,true)
+
+func clock_text():
+    return "%02d:%02d"%[int(root.s.hour),int(root.s.hour*60)%60]
+
+func popover(page:String):
+    var x:=w-pad-420
+    var y:=88.
+    var bh:=334 if page!="ap" else 464
+    box(x,y,420,bh,Color("071522f8"),16,GREY)
+    label({"cam":"Camera","ap":"Autopilot","atc":"Bay radio"}[page],x+20,y+36,24,WHITE,251,0,true)
+    button("back","Close",x+308,y+12,96,46)
+    if page=="ap":
+        button("hold","Hold targets",x+16,y+76,187,52,s.ap and not s.ils)
+        button("ils","Auto land",x+213,y+76,190,52,s.ils)
+        var rows:=[["h","HEADING","%03d°"%s.hdg_sel],["s","SPEED","%d kt"%s.spd_sel],["a","ALTITUDE","%d ft"%s.alt_sel],["trim","PITCH TRIM","%+.1f°"%rad_to_deg(s.pitch_trim)]]
+        for i in 4:
+            var row:Array=rows[i]
+            var yy:=y+144+i*64
+            label(row[1],x+21,yy+26,14,MIST,105,0,true)
+            button(row[0]+"-","−",x+133,yy,58,52,false,26)
+            centre(row[2],x+264,yy+26,20,WHITE,134,true)
+            button(row[0]+"+","+",x+339,yy,60,52,false,26)
+        centre("Auto land uses the runway 36 approach.",x+210,y+429,16,AQUA,385.)
+    elif page=="cam":
+        for i in 6:
+            button("view"+str(i),Flight.VIEWS[i],x+16+(i%2)*197,y+78+floori(i/2.)*62.,189,54,s.camera==i)
+        button("hud","Hide controls",x+16,y+264,386,50)
+    elif page=="atc":
+        var choices:=[["clear","Takeoff" if s.ground else "Landing"],["wx","Weather"],["traffic","Traffic"],["ack","Read back"],["around","Go around"],["say","Say again"]]
+        for i in 6:
+            button("radio"+choices[i][0],choices[i][1],x+16+(i%2)*197,y+78+floori(i/2.)*62.,189,54,false)
+        label("118.70   /   COASTAL 23",x+21,y+289,17,AQUA,235)
+        button("voices","On" if root.radio.enabled else "Off",x+296,y+266,101,47,root.radio.enabled)
+
+func sheet(page:String):
+    var x:=mid-384
+    var y:=h*.5-273
+    box(x,y,768,546,Color("0b1d2dfb"),23,Color("adcde238"))
+    var title:String={"pause":"Flight paused","failed":"Flight ended","conditions":"Weather & time","help":"How to fly","credits":"Credits"}[page]
+    label(title,x+32,y+51,33,WHITE,505,0,true)
+    if page!="failed": button("back","Back" if page!="pause" else "Resume",x+587,y+24,149,53,true)
+    line(Vector2(x+31,y+96),Vector2(x+736,y+96),GREY)
+    if page=="pause":
+        label(Jet.FLEET[s.kind][0]+"   /   "+root.plane.scheme,x+32,y+137,25,WHITE,680,0,true)
+        label(Flight.STATES[s.status]+"      •      "+Flight.WEATHERS[s.weather]+"      •      "+clock_text()+"      •      %.1f NM flown"%(s.total_distance/1852.),x+32,y+177,18,MIST)
+        var opts:=[["sound","Sound",not root.radio.muted],["guides","Hints",root.help],["tilt","Tilt control",root.tilt],["help","How to fly",false],["credits","Credits",false],["conditions","Weather & time",false]]
+        for i in 6:
+            button(opts[i][0],opts[i][1],x+31+(i%3)*238,y+222+floori(i/3.)*70,228,60,opts[i][2])
+        label("Hold the phone at a comfortable angle as you resume to calibrate tilt.",x+32,y+399,17,MIST,700)
+        button("menu","Flight deck",x+31,y+450,347,64)
+        button("start","Restart flight",x+390,y+450,347,64)
+    elif page=="failed":
+        centre(s.failed,mid,y+188,32,AMBER,690,true)
+        centre("%.1f NM flown     •     %d kt     •     %d ft/min"%[s.total_distance/1852.,s.speed*1.94,s.sink if s.sink>0 else absf(s.vz)*196.85],mid,y+241,21,WHITE,710)
+        centre("Choose Final approach on the flight deck to practice a landing.",mid,y+333,18,MIST,679)
+        button("menu","Flight deck",x+31,y+428,347,72)
+        button("start","Try again",x+390,y+428,347,72,true)
+    elif page=="conditions":
+        for i in 6:
+            button("weather"+str(i),Flight.WEATHERS[i],x+32+(i%3)*237,y+123+floori(i/3.)*61,226,52,s.weather==i)
+        button("dynamic","Changing weather   /   "+("On" if s.auto_weather else "Off"),x+32,y+252,700,52,s.auto_weather)
+        for i in 4:
+            button("hour"+str(i),root.TIMES[i],x+32+i*177,y+323,169,53,absf(s.hour-root.HOURS[i])<.88)
+        button("rate","Time speed    /    "+["Frozen","1×","60×","360×"][s.day_rate],x+32,y+393,700,56)
+        centre("Local time   "+clock_text()+"         Wind   %d kt         Runway   36"%roundi(s.wind.length()*1.94),mid,y+493,18,AQUA,701)
+    elif page=="help":
+        var lines:=[
+            ["01   TAKEOFF","Raise THR to 100%. At the shown speed, pull the left stick down."],
+            ["02   CLIMB","Release gently. Tap Gear once, then cycle Flaps to 0 as you climb."],
+            ["03   TURN","Move the stick left or right to bank. RUD steers the nose."],
+            ["04   AUTOPILOT","Select AP and Hold targets. Move the stick to take manual control."],
+            ["05   LANDING","Start on Final approach to watch auto land. Take over when ready."],
+            ["06   ROLLOUT","Touch down gently with gear down. Use BRAKE and REV to stop."],
+            ["07   EXTRAS","ATC opens the radio. Tap the weather or camera name to change it."]]
+        for i in 7:
+            label(lines[i][0],x+32,y+128+i*57,14,AQUA,666,0,true)
+            label(lines[i][1],x+32,y+152+i*57,19,WHITE,700)
+    elif page=="credits":
+        var entries:=[
+            ["SkyRealism Bay   /   0.2","Original 3D models and fictional airport. For entertainment only."],
+            ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
+            ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
+            ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
+            ["Wikimedia Commons audio   •   Source links in the project README","Edited, filtered, looped and pitched in flight. Piper voices John and LJSpeech."],
+            ["Godot Engine   •   godotengine.org/license/","Aircraft and airline names belong to their owners. No affiliation or endorsement."]]
+        for i in entries.size():
+            label(entries[i][0],x+32,y+137+i*67,18,WHITE,700,0,true)
+            label(entries[i][1],x+32,y+163+i*67,16,MIST,700)
+
+func stick_active():
+    return "stick" in held.values()
+
+func release_all():
+    held.clear()
+    startpos.clear()
+    if root and root.s:
+        root.s.stick=Vector2.ZERO
+        root.s.yaw=0.
+
+func press(id:int,p:Vector2):
+    var keys:=buttons.keys()
+    keys.reverse()
+    for k in keys:
+        if buttons[k].has_point(p):
+            held[id]=k
+            startpos[id]=p
+            if k in ["power","stick","left","right"]: drag(id,p)
+            queue_redraw()
+            return
+    if root.in_flight and root.screen=="" and root.s.camera==4:
+        held[id]="orbit"
+        startpos[id]=p
+
+func drag(id:int,p:Vector2):
+    if not held.has(id): return
+    var sim=root.s
+    match held[id]:
+        "stick":
+            var input:=((p-stick)/74.).limit_length(1.)
+            sim.stick=Vector2(0. if absf(input.x)<.087 else input.x,0. if absf(input.y)<.078 else input.y)
+        "power":
+            sim.manual()
+            sim.gas=clampf((power.y+90.-p.y)/182.,0.,1.)
+            if sim.gas>.12: sim.reverse=false
+        "left","right": sim.yaw=-1. if held[id]=="left" else 1.
+        "orbit":
+            root.orbit.x-=(p.x-startpos[id].x)*.006
+            root.orbit.y=clampf(root.orbit.y+(p.y-startpos[id].y)*.006,-1.13,1.27)
+            startpos[id]=p
+
+func release(id:int,p:Vector2):
+    if not held.has(id): return
+    var key:String=held[id]
+    held.erase(id)
+    startpos.erase(id)
+    match key:
+        "stick": root.s.stick=Vector2.ZERO
+        "left","right": root.s.yaw=0.
+        "power","orbit": pass
+        _:
+            if buttons.has(key) and buttons[key].grow(10.).has_point(p):
+                root.act(key.trim_suffix("body"))
+    queue_redraw()
+
+func _input(event):
+    if event is InputEventScreenTouch:
+        if event.pressed: press(event.index,event.position)
+        else: release(event.index,event.position)
+    elif event is InputEventScreenDrag: drag(event.index,event.position)
+    elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+        if event.pressed: press(-1,event.position)
+        else: release(-1,event.position)
+    elif event is InputEventMouseMotion and held.has(-1): drag(-1,event.position)
+    elif event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+        root._notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+

@@ -1,157 +1,273 @@
 extends Node3D
-var plane: Node3D
-var camera: Camera3D
-var hud: Label
-var throttle := 0.5
-var speed := 45.0
-var pitch := 0.0
-var bank := 0.0
-var heading := 0.0
-var held := {}
-var view := 0
-var radio: Label
-var engine: AudioStreamPlayer
-var playback: AudioStreamGeneratorPlayback
-var phase := 0.0
-var sun: DirectionalLight3D
-var atmosphere: Environment
-var clock := 12.0
-var weather := 0
-var rng := RandomNumberGenerator.new()
-func mesh(parent: Node3D, shape: Mesh, pos: Vector3, color: Color) -> MeshInstance3D:
- var m := MeshInstance3D.new()
- m.mesh = shape
- var mat := StandardMaterial3D.new()
- mat.albedo_color = color
- m.material_override = mat
- parent.add_child(m)
- m.position = pos
- return m
-func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
- var b := BoxMesh.new()
- b.size = size
- return mesh(parent,b,pos,color)
+const Flight=preload("res://flight.gd")
+const Jet=preload("res://jet.gd")
+const World=preload("res://world.gd")
+const Radio=preload("res://radio.gd")
+const DeckUI=preload("res://panel.gd")
+const HOURS=[6.45,11.6,17.51,22.25]
+const TIMES=["Dawn","Day","Sunset","Night"]
+var world=World.new()
+var s=Flight.new()
+var radio=Radio.new()
+var plane
+var view:=Camera3D.new()
+var panel
+var screen:="desk"
+var airframe:=0
+var paint:=0
+var weather:=0
+var hour:=2
+var mode:=0
+var in_flight:=false
+var t:=0.
+var orbit:=Vector2(-2.24,.22)
+var flyby_set:=false
+var tilt:=false
+var trim:=Vector3.ZERO
+var help:=true
+var show_hud:=true
+var selected_rate:=1
+var evolving:=false
+
 func _ready():
- rng.seed = 42
- var env := WorldEnvironment.new()
- env.environment = Environment.new()
- var sky := Sky.new()
- sky.sky_material = ProceduralSkyMaterial.new()
- env.environment.sky = sky
- env.environment.background_mode = Environment.BG_SKY
- env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
- add_child(env)
- atmosphere = env.environment
- sun = DirectionalLight3D.new()
- sun.rotation_degrees = Vector3(-48,-35,0)
- sun.shadow_enabled = true
- add_child(sun)
- box(self,Vector3(0,-2,0),Vector3(18000,4,18000),Color("66845b"))
- box(self,Vector3(0,0.03,0),Vector3(55,0.1,2600),Color("343940"))
- for i in range(-30,31):
-  box(self,Vector3(0,0.11,i*40),Vector3(0.8,0.03,18),Color.WHITE)
- for side in [-1,1]:
-  box(self,Vector3(side*26,0.11,0),Vector3(0.4,0.03,2580),Color.WHITE)
- for i in range(180):
-  var x := rng.randf_range(100,2400)*(-1 if i%2==0 else 1)
-  var z := rng.randf_range(-3500,3500)
-  var h := rng.randf_range(8,65)
-  box(self,Vector3(x,h/2,z),Vector3(rng.randf_range(12,40),h,25),Color.from_hsv(0.57,0.12,rng.randf_range(0.45,0.85)))
- plane = Node3D.new()
- add_child(plane)
- plane.position = Vector3(0,100,650)
- var body := CapsuleMesh.new()
- body.radius = 1.6
- body.height = 24
- var fuselage := mesh(plane,body,Vector3.ZERO,Color("e9edf2"))
- fuselage.rotation_degrees.x = 90
- box(plane,Vector3(0,0,1),Vector3(24,0.35,4),Color("c5cbd4"))
- box(plane,Vector3(0,0,9),Vector3(9,0.3,2),Color("c5cbd4"))
- box(plane,Vector3(0,2,9),Vector3(0.4,4,2.5),Color("2461a2"))
- for side in [-1,1]:
-  var nacelle := CylinderMesh.new()
-  nacelle.top_radius = 0.85
-  nacelle.bottom_radius = 0.85
-  nacelle.height = 3.5
-  var n := mesh(plane,nacelle,Vector3(side*5,-1.1,0),Color("526c86"))
-  n.rotation_degrees.x = 90
-  for i in range(12):
-   box(plane,Vector3(side*1.56,0.5,-7+i*1.25),Vector3(0.12,0.35,0.5),Color("263746"))
- camera = Camera3D.new()
- add_child(camera)
- camera.current = true
- camera.far = 15000
- var layer := CanvasLayer.new()
- add_child(layer)
- hud = Label.new()
- layer.add_child(hud)
- hud.position = Vector2(20,12)
- hud.add_theme_font_size_override("font_size",22)
- radio = Label.new()
- layer.add_child(radio)
- radio.position = Vector2(20,90)
- radio.text = "SKYREALISM • fictional game world"
- var controls := HBoxContainer.new()
- layer.add_child(controls)
- controls.position = Vector2(15,540)
- for pair in [["LEFT","left"],["RIGHT","right"],["UP","up"],["DOWN","down"],["POWER +","plus"],["POWER -","minus"],["VIEW","view"],["RADIO","radio"],["TIME","time"],["SKY","sky"]]:
-  var b := Button.new()
-  b.text = pair[0]
-  b.custom_minimum_size = Vector2(105,85)
-  controls.add_child(b)
-  var action: String = pair[1]
-  b.button_down.connect(func(): press(action))
-  b.button_up.connect(func(): held[action] = false)
- engine = AudioStreamPlayer.new()
- var stream := AudioStreamGenerator.new()
- stream.mix_rate = 22050
- stream.buffer_length = 0.15
- engine.stream = stream
- add_child(engine)
- engine.play()
- playback = engine.get_stream_playback() as AudioStreamGeneratorPlayback
-func press(action: String):
- held[action] = true
- if action == "view": view = (view+1)%3
- if action == "time": clock = fmod(clock+6,24)
- if action == "sky": weather = (weather+1)%3
- if action == "radio":
-  radio.text = ["Sky tower: welcome to the virtual airspace.","Sky tower: traffic is clear in this game sector.","Sky tower: enjoy your flight."][rng.randi_range(0,2)]
-func active(action: String, key: Key) -> bool:
- return held.get(action,false) or Input.is_physical_key_pressed(key)
-func _physics_process(dt: float):
- clock = fmod(clock+dt/60.0,24.0)
- var daylight := maxf(0.0,sin((clock-6.0)*PI/12.0))
- sun.rotation_degrees.x = -daylight*75.0
- sun.light_energy = daylight*1.2
- atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
- atmosphere.ambient_light_color = Color("879bc4").lerp(Color("ffffff"),daylight)
- atmosphere.ambient_light_energy = 0.12+daylight*0.65
- atmosphere.fog_enabled = weather != 0
- atmosphere.fog_density = 0.002 if weather == 1 else 0.009
- var p := float(active("up",KEY_UP))-float(active("down",KEY_DOWN))
- var b := float(active("right",KEY_RIGHT))-float(active("left",KEY_LEFT))
- throttle = clampf(throttle+(float(active("plus",KEY_W))-float(active("minus",KEY_S)))*dt*0.4,0,1)
- pitch = lerpf(pitch,p*0.32,dt*2)
- bank = lerpf(bank,b*0.65,dt*2)
- heading -= bank*dt*0.35
- speed = lerpf(speed,15+throttle*100,dt*0.2)
- plane.rotation = Vector3(pitch,heading,-bank)
- var forward := -plane.transform.basis.z
- plane.position += forward*speed*dt
- plane.position.y = maxf(3,plane.position.y-dt*maxf(0,40-speed)*0.3)
- if view == 0:
-  camera.position = plane.position+plane.transform.basis*Vector3(0,10,34)
-  camera.look_at(plane.position+forward*12)
- elif view == 1:
-  camera.global_transform = plane.global_transform.translated_local(Vector3(0,2,-10))
- else:
-  camera.position = plane.position+plane.transform.basis*Vector3(24,5,5)
-  camera.look_at(plane.position)
- hud.text = "SPEED %03d   ALT %04d   POWER %d%%\nARCADE FLIGHT • arrows / W S or touch" % [speed*1.94,plane.position.y*3.28,throttle*100]
- hud.text += "   %02d:00  %s" % [int(clock), ["CLEAR","HAZE","FOG"][weather]]
- if playback:
-  for i in range(playback.get_frames_available()):
-   phase = fmod(phase+TAU*(45+throttle*95)/22050,TAU)
-   var sample := (sin(phase)*0.12+sin(phase*3)*0.035+rng.randf_range(-0.04,0.04))*(0.25+throttle*0.75)
-   playback.push_frame(Vector2(sample,sample))
+    add_child(world)
+    world.setup()
+    add_child(view)
+    view.near=.56
+    view.far=29000
+    view.current=true
+    add_child(radio)
+    panel=DeckUI.new()
+    panel.root=self
+    add_child(panel)
+    panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    open_desk()
+
+func make_jet():
+    if is_instance_valid(plane):
+        if airframe==plane.kind and plane.scheme==Jet.FLEET[airframe][8][paint]:
+            plane.visible=true
+            return
+        plane.visible=false
+        plane.queue_free()
+    plane=Jet.new()
+    add_child(plane)
+    plane.build(airframe,paint)
+
+func open_desk():
+    in_flight=false
+    radio.silence()
+    panel.release_all()
+    screen="desk"
+    show_hud=true
+    make_jet()
+    s=Flight.new()
+    s.configure(airframe,2,weather,HOURS[hour],plane.wheel_height)
+    s.pos=Vector3(2340,447,-3150)
+    s.actions.clear()
+    s.legs=0
+    s.flap_amount=0
+    s.power=.73
+    world.tick(s,0)
+    position_camera(0.)
+
+func start():
+    make_jet()
+    panel.release_all()
+    screen=""
+    in_flight=true
+    s=Flight.new()
+    s.configure(airframe,mode,weather,HOURS[hour],plane.wheel_height)
+    s.auto_weather=evolving
+    s.day_rate=selected_rate
+    show_hud=true
+    flyby_set=false
+    if tilt: trim=Input.get_accelerometer()
+    world.tick(s,0)
+    position_camera(0.)
+    radio.launch(Jet.FLEET[airframe][9])
+    radio.tick(s)
+
+func switch_page(page:String):
+    panel.release_all()
+    screen=page
+    if in_flight:
+        for p in radio.get_children(): p.stream_paused=halted()
+        if page=="": trim=Input.get_accelerometer()
+    panel.queue_redraw()
+
+func halted()->bool:
+    return screen in ["pause","conditions","help","credits","failed"]
+
+func _notification(what):
+    if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+        if in_flight and screen!="failed": switch_page("pause")
+    if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(panel):
+        if screen=="desk": get_tree().quit()
+        elif screen=="failed": open_desk()
+        elif screen=="pause": switch_page("")
+        elif screen in ["credits","help"]: switch_page("pause" if in_flight else "desk")
+        else: switch_page("pause" if screen=="" else "")
+
+func _physics_process(dt):
+    if not in_flight or halted(): return
+    if tilt and not panel.stick_active():
+        var acc:=Input.get_accelerometer()
+        var cmd:=Vector2(acc.x-trim.x,trim.z-acc.z)*.25
+        if cmd.length()<.108: cmd=Vector2.ZERO
+        s.stick=s.stick.lerp(cmd.limit_length(1.),.2)
+    s.physics(dt)
+    if not s.ground and world.collision(s.pos): s.failed="Terrain or building contact"
+    if not s.failed.is_empty():
+        switch_page("failed")
+        return
+    radio.tick(s)
+
+func _process(dt):
+    if halted(): return
+    t+=dt
+    if not in_flight: s.time=t
+    world.tick(s,dt)
+    position_camera(dt)
+    panel.queue_redraw()
+
+func position_camera(dt:float):
+    var span:float=plane.span
+    var length:float=plane.body_length
+    var radius:float=plane.r
+    plane.position=s.pos
+    plane.animate(dt,s)
+    view.near=.47
+    if not in_flight:
+        var yaw:= -1.78
+        var b:=Basis(Vector3.UP,yaw)
+        plane.basis=b*Basis.from_euler(Vector3(.034,0,-.119+.036*sin(.216*t)))
+        view.fov=32.
+        var angle:float=-2.19+.21*sin(t*.10)
+        var arm:=b*Vector3(sin(angle),.18+.055*sin(t*.147),cos(angle)).normalized()
+        var right:=Vector3.UP.cross(arm).normalized()
+        var focus:Vector3=s.pos-right*span*.297+Vector3.UP*span*.024
+        view.position=focus+arm*span*1.29
+        view.look_at(focus)
+        return
+    var yaw_basis:=Basis(Vector3.UP,-s.hdg)
+    var b:=Basis.from_euler(Vector3(s.pitch,-s.hdg,-s.bank),EULER_ORDER_YXZ)
+    plane.basis=b
+    plane.visible=s.camera!=1
+    var shake:float=(s.view_shake+(.016*s.speed/75. if s.ground else .0))*(sin(t*48.)+.5*cos(t*107.))
+    var a:=Vector3.UP*shake
+    if s.camera!=5: flyby_set=false
+    match s.camera:
+        0:
+            view.fov=47.
+            view.position=s.pos+yaw_basis*Vector3(0,.295*span,1.31*span)+a
+            view.look_at(s.pos+yaw_basis*Vector3(0,.083*span,-.27*span))
+            view.rotate_object_local(Vector3.BACK,-s.bank*.188)
+        1:
+            view.near=.2
+            view.fov=64.
+            view.position=s.pos+b*Vector3(-.41*radius,radius*.443,-.397*length)+a*.21
+            view.basis=b*Basis(Vector3.RIGHT,-.121)
+        2,3:
+            view.near=.109
+            view.fov=62.
+            var side:float=-1. if s.camera==2 else 1.
+            view.position=s.pos+b*Vector3(side*(radius+.28),.475*radius,-.178*length)
+            var focus:=Vector3(side*span*.269,-.45*radius,.036*length)
+            view.look_at(s.pos+b*focus,b.y)
+        4:
+            view.fov=41.
+            var offset:=Vector3(sin(orbit.x)*cos(orbit.y),sin(orbit.y),cos(orbit.x))
+            view.position=s.pos+yaw_basis*offset*span*1.26
+            view.position.y=maxf(view.position.y,2.4)
+            view.look_at(s.pos)
+        5:
+            if not flyby_set or view.position.distance_to(s.pos)>maxf(235.,s.speed*3.48):
+                flyby_set=true
+                view.position=s.pos+yaw_basis*Vector3(1.35*span,span*.154,-maxf(length*1.75,s.speed*2.63))
+            view.fov=clampf(rad_to_deg(2*atan(.692*span/maxf(10.,view.position.distance_to(s.pos)))),12,52)
+            view.look_at(s.pos)
+
+func act(key:String):
+    match key:
+        "prev","next":
+            airframe=posmod(airframe+(1 if key=="next" else -1),Jet.FLEET.size())
+            paint=0
+            open_desk()
+        "paint+","paint-":
+            paint=posmod(paint+(1 if key=="paint+" else -1),Jet.FLEET[airframe][8].size())
+            open_desk()
+        "mode": mode=(mode+1)%3
+        "wx":
+            weather=(weather+1)%6
+            s.change_weather(weather)
+        "time":
+            hour=(hour+1)%4
+            s.hour=HOURS[hour]
+        "start": start()
+        "menu": open_desk()
+        "pause","help","credits","conditions","atc","ap","cam":
+            switch_page("" if screen==key else key)
+        "back": switch_page(("pause" if in_flight else "desk") if screen in ["credits","help"] else "")
+        "sound": radio.apply_mute(not radio.muted)
+        "voices": radio.enabled=not radio.enabled
+        "tilt":
+            trim=Input.get_accelerometer()
+            tilt=not tilt
+        "guides": help=not help
+        "brk":
+            s.brakes=not s.brakes
+            if not s.brakes: s.auto_roll=false
+        "rev":
+            if s.ground:
+                s.reverse=not s.reverse
+                s.gas=0.
+            else: s.tell("Reverse available after touchdown")
+        "spoiler":
+            s.manual()
+            s.spoilers=not s.spoilers
+        "flap": s.cycle_flap()
+        "gear": s.cycle_gear()
+        "hold":
+            if s.ap and not s.ils: s.manual()
+            else: s.engage(false)
+        "ils":
+            if s.ils: s.manual()
+            else: s.engage(true)
+            switch_page("")
+        "h+": s.hdg_sel=fposmod(s.hdg_sel+5.,360.)
+        "h-": s.hdg_sel=fposmod(s.hdg_sel-5.,360.)
+        "s+": s.spd_sel=minf(340.,s.spd_sel+5.)
+        "s-": s.spd_sel=maxf(130.,s.spd_sel-5.)
+        "a+": s.alt_sel=minf(28000.,s.alt_sel+250.)
+        "a-": s.alt_sel=maxf(500.,s.alt_sel-250.)
+        "trim+": s.pitch_trim=minf(.098,s.pitch_trim+.012)
+        "trim-": s.pitch_trim=maxf(-.098,s.pitch_trim-.012)
+        "dynamic":
+            evolving=not evolving
+            s.auto_weather=evolving
+            s.next_weather=s.time+90.
+        "rate":
+            selected_rate=(s.day_rate+1)%4
+            s.day_rate=selected_rate
+        "hud":
+            show_hud=not show_hud
+            switch_page("")
+        _:
+            if key.begins_with("view"):
+                s.camera=int(key.right(1))
+                flyby_set=false
+                switch_page("")
+                position_camera(0.)
+            elif key.begins_with("radio"):
+                radio.request(s,key.substr(5))
+                switch_page("")
+            elif key.begins_with("weather"):
+                weather=int(key.right(1))
+                s.change_weather(weather)
+            elif key.begins_with("hour"):
+                hour=int(key.right(1))
+                s.hour=HOURS[hour]
+    if screen=="conditions": world.tick(s,0.)
+    panel.queue_redraw()
+
