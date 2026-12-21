@@ -136,6 +136,7 @@ func start():
     s.configure(airframe,mode,weather,HOURS[hour],plane.wheel_height)
     if mode==3:
         s.trip.begin(s,route,plane.body_length,airframe==6 or plane.scheme=="UPS")
+        print("SkyRealism gate start EWR to ",Journey.CODES[route])
         orbit=Vector2(-.91,.278)
     else:
         orbit=Vector2(-2.24,.22)

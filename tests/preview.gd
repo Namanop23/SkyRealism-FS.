@@ -24,8 +24,14 @@ func capture(key:String):
                 for x in range(79,281,5):
                     var pixel:=panel.get_pixel(x,y)
                     if pixel.b>.48 and pixel.b>pixel.r+.22: luminous+=1
-            print("Attitude screen ",key," sky samples ",luminous)
-            if (key=="cold" and luminous>0) or (key!="cold" and luminous<120):
+            # Check the player's view too. A live screen can still sit behind its bezel.
+            var visible_blue:=0
+            for y in range(505,682,4):
+                for x in range(446,627,4):
+                    var rgb:=shot.get_pixel(x,y)
+                    if rgb.b>.51 and rgb.b>rgb.r+.27 and rgb.b>rgb.g+.106: visible_blue+=1
+            print("Attitude screen ",key," sky samples ",luminous," visible in game ",visible_blue)
+            if (key=="cold" and (luminous>0 or visible_blue>8)) or (key!="cold" and (luminous<120 or visible_blue<68)):
                 push_error("Invalid instrument state in "+key)
                 quit(1)
     print("View: ",key)

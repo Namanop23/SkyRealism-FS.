@@ -167,10 +167,12 @@ func build(index:int,cam:Camera3D):
     glass.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
     glass.albedo_texture=viewport.get_texture()
     lcd.material_override=glass
-    lcd.position=Vector3(0,-.396,-.969)
+    # Keep more than two centimetres of depth clearance to the backing plate.
+    # Millimetre gaps round away near the middle of the Philadelphia route.
+    lcd.position=Vector3(0,-.396,-.963)
     lcd.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(lcd)
-    box(trim,Vector3(0,-.398,-.998),Vector3(width+.083,.363,.051),INK)
+    box(trim,Vector3(0,-.398,-1.009),Vector3(width+.083,.363,.033),INK)
     for n in 4:
         var x:float=(n-1.5)*width/3.
         box(trim,Vector3(x,-.394,-.962),Vector3(.024,.336,.022),PLATE)

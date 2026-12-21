@@ -190,11 +190,11 @@ jobs:
           done
           sleep 5
           wait_launcher() {
-            if adb shell dumpsys window windows | grep 'mCurrentFocus' | grep -Ei 'not responding.*(launcher|NexusLauncher)|ANR.*launcher'; then
-              echo "Launcher dialog is above the running simulator"
-              adb shell input tap 431 438
-              sleep 3
-            fi
+            # Pixel Launcher may stall in the background on a newly booted AVD.
+            # The Wait target is also an empty spot on the flight selection screen.
+            adb shell dumpsys window | grep -i 'mCurrentFocus' || true
+            adb shell input tap 520 439
+            sleep 2
           }
           wait_launcher
           adb shell input tap 1010 549
@@ -212,10 +212,20 @@ jobs:
             adb shell dumpsys window windows | grep -i mCurrentFocus || true
             wait_launcher
             adb shell input tap 1010 550
+            if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-horizon' ]]; then
+              adb shell input tap 1219 123
+            fi
             sleep 1
             adb shell input tap 220 599
             sleep 8
             adb exec-out screencap -p > screens/retry.png
+          fi
+          if adb logcat -d -s godot:I | grep -F 'SkyRealism gate start'; then
+            adb shell input tap 1294 104
+            sleep 2
+            adb shell input tap 1294 104
+            sleep 7
+            adb exec-out screencap -p > screens/boarding.png
           fi
           adb logcat -d -s godot:V Godot:V GodotApp:V AndroidRuntime:E libc:F DEBUG:F > /tmp/app.log
           sed -n '1,60p' /tmp/app.log
