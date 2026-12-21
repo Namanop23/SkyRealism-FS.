@@ -11,9 +11,23 @@ func capture(key:String):
     await process_frame
     await process_frame
     if render:
+        if scene.in_flight and scene.s.camera in [1,8]:
+            await process_frame
+            await process_frame
         await RenderingServer.frame_post_draw
         var shot:=root.get_texture().get_image()
         assert(shot.save_png(out+"/"+key+".png")==OK)
+        if key in ["cockpit","instruments","cold","boeing"]:
+            var luminous:=0
+            var panel:Image=scene.deck.viewport.get_texture().get_image()
+            for y in range(36,264,5):
+                for x in range(79,281,5):
+                    var pixel:=panel.get_pixel(x,y)
+                    if pixel.b>.48 and pixel.b>pixel.r+.22: luminous+=1
+            print("Attitude screen ",key," sky samples ",luminous)
+            if (key=="cold" and luminous>0) or (key!="cold" and luminous<120):
+                push_error("Invalid instrument state in "+key)
+                quit(1)
     print("View: ",key)
 
 func tour():
@@ -51,6 +65,7 @@ func tour():
     scene.route=0
     scene.hour=1
     scene.weather=1
+    scene.open_desk()
     await capture("departure")
     scene.start()
     scene.act("hud")
@@ -105,6 +120,15 @@ func tour():
     await capture("corridor")
     scene.act("view1")
     await capture("instruments")
+    scene.act("view4")
+    for n in 60*1020:
+        if scene.s.trip.phase==9 and scene.s.status==6: scene.act("journey")
+        scene.s.physics(1./60)
+        if scene.s.trip.phase==12: break
+    scene.s.hour=18.1
+    scene.world.tick(scene.s,0.)
+    scene.orbit=Vector2(-.92,.282)
+    await capture("arrival")
     scene.paint=0
     scene.act("menu")
     scene.airframe=4

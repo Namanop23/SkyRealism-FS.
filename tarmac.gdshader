@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D grain : repeat_enable,filter_linear_mipmap;
 uniform float wet;
+uniform float night;
 uniform float snow;
 uniform vec3 haze:source_color;
 uniform vec3 blue:source_color;
@@ -25,6 +26,12 @@ void fragment(){
     ALBEDO=mix(pavement*(1.-.47*damp),vec3(.8,.83,.86),snow*smoothstep(9.,29.,abs(uv.x))*.73);
     if(!OUTPUT_IS_SRGB){ALBEDO=pow(ALBEDO,vec3(2.2));}
     EMISSION=mix(haze,blue,smoothstep(.06,.55,v.y))*fres*(.019+.31*damp);
+    if(night>.02 && uv.x< -85.){
+        vec2 togate=vec2(uv.x+308.,mod(uv.y+45.5,91.)-45.5);
+        vec2 toedge=vec2(uv.x+224.,mod(abs(uv.y)+2.,82.)-41.);
+        float pool=exp(-dot(togate,togate)*.0017)*.33+exp(-dot(toedge,toedge)*.0013)*.26;
+        EMISSION+=vec3(1.,.783,.546)*night*(pool+pool*damp*.45);
+    }
     ROUGHNESS=mix(.88+aggregate*.11,.125+n*.21,damp);
     SPECULAR=.23+damp*.55;
 }

@@ -201,7 +201,16 @@ func fuselage():
                 var b:Vector3=pts[(j+1)%4]
                 body.quad(a,b,center,center,Color("172a38") if kind!=3 else BLACK,normal)
                 body.beam(a,b,.014*r,.012*r,Color("26333a") if kind==3 else colors[0])
-        if not fine: continue
+        if not fine:
+            # Low-cost glass and door silhouettes for aircraft parked on the apron.
+            for j in range(int(.713*L/.89)):
+                var z:float=-.379*L+.89*j
+                var p:=Vector3(side*r*1.003,.112*r,z)
+                if j%17==0:
+                    body.quad(p+Vector3(0,-.92,-.404),p+Vector3(0,-.92,.404),p+Vector3(0,.64,.404),p+Vector3(0,.64,-.404),Color("bac6cb"),Vector3.RIGHT*side)
+                elif kind!=6 and scheme!="UPS":
+                    body.quad(p+Vector3(0,-.183,-.146),p+Vector3(0,-.183,.146),p+Vector3(0,.183,.146),p+Vector3(0,.183,-.146),GLASS,Vector3.RIGHT*side)
+            continue
         var decks:=2 if kind in [5,7] else 1
         for deck in decks:
             var y:=r*(.12 if decks==1 else (-.127 if deck==0 else .587))

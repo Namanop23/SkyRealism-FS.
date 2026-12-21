@@ -17,6 +17,9 @@ var walls:=ShaderMaterial.new()
 var asphalt:=ShaderMaterial.new()
 var rng:=RandomNumberGenerator.new()
 var land_noise:=FastNoiseLite.new()
+var top_clouds:=ShaderMaterial.new()
+var layer:=MeshInstance3D.new()
+var apron_spots:=[]
 var day:=1.
 var flash:=0.
 var light_shader:=ShaderMaterial.new()
@@ -93,6 +96,28 @@ func setup():
     plane_light.spot_angle=19.
     plane_light.spot_attenuation=.33
     plane_light.light_energy=6.
+    top_clouds.shader=preload("res://cloudtops.gdshader")
+    top_clouds.set_shader_parameter("puffs",noise_texture)
+    var cloud_mesh:=PlaneMesh.new()
+    cloud_mesh.size=Vector2(41000.,41000.)
+    layer.mesh=cloud_mesh
+    layer.material_override=top_clouds
+    layer.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    layer.visible=false
+    add_child(layer)
+    for side in [-1.,1.]:
+        var flood:=SpotLight3D.new()
+        add_child(flood)
+        flood.position=Vector3(-352.4,19.7,23.*side)
+        flood.rotation=Basis.looking_at(Vector3(41.,-18.,-24.*side).normalized(),Vector3.UP).get_euler()
+        flood.spot_angle=36.
+        flood.spot_angle_attenuation=1.13
+        flood.spot_range=79.
+        flood.spot_attenuation=.74
+        flood.light_color=Color("ffdfb2")
+        flood.light_energy=1.63
+        flood.visible=false
+        apron_spots.append(flood)
     strip_material.shader=preload("res://corridor.gdshader")
     strip_material.set_shader_parameter("grain",noise_texture)
     var surface:=PlaneMesh.new()
@@ -309,8 +334,13 @@ func terminal(g):
             parked.append(jet)
             jet.position=Vector3(-333+jet.body_length*.5,jet.wheel_height,z)
             jet.rotation.y=PI*.5
-            for v in [Vector3(-.324,0,0),Vector3(.073,0,.087),Vector3(.073,0,-.087)]:
-                g.box(jet.position+v*jet.body_length-Vector3.UP*jet.wheel_height*.57,Vector3(1.65,jet.wheel_height*.86,1.2),Color("303739"))
+            for v in [Vector3(-.354,0,0),Vector3(.073,0,.087),Vector3(.073,0,-.087)]:
+                var hub:Vector3=jet.position+v*jet.body_length
+                var ht:=.397 if v.x<0 else .589
+                var foot:=Vector3(hub.x,ht,hub.z)
+                g.beam(hub,foot,.32,.32,HANGAR)
+                for side in [-1.,1.]:
+                    g.oval(foot+Vector3.BACK*side*.29,Vector3(ht,ht,.266),Color("1e232a"),8,4)
     for sign_z in [-1,1]:
         for n in 4:
             var p:=Vector3(-370,0,(871+n*109)*sign_z)
@@ -486,6 +516,16 @@ func lighting(s):
     for pair in [["zenith",zenith],["horizon",horizon],["sun_color",shine],["sun_direction",dir],["coverage",cover],["daylight",day],["dusk",dusk],["storm",storm],["travel",clock*.00104],["flash",flash]]:
         sky_mat.set_shader_parameter(pair[0],pair[1])
     sky_mat.set_shader_parameter("observer",s.pos-Vector3.BACK*s.trip.shift)
+    var cloud_alt:float=1280.-storm*439.+(340.+360.*cover)*.5
+    layer.visible=s.pos.y>cloud_alt+6.
+    if layer.visible:
+        layer.position=Vector3(s.pos.x,cloud_alt,s.pos.z)
+        for pair in [["coverage",cover],["daylight",day],["dusk",dusk],["storm",storm],["travel",clock*.00104],["shift",s.trip.shift],["sun_direction",dir]]:
+            top_clouds.set_shader_parameter(pair[0],pair[1])
+    for flood in apron_spots:
+        flood.visible=day<.96 and s.pos.distance_squared_to(Vector3(-309,4,0))<460.*460.
+        if flood.visible: flood.light_energy=(1.-day)*1.96
+    asphalt.set_shader_parameter("night",1.-day)
     strip_material.set_shader_parameter("night",1.-day)
     strip_material.set_shader_parameter("snow",float(s.weather==5))
     for material in [asphalt,walls]:

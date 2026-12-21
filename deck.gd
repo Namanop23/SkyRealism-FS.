@@ -24,6 +24,8 @@ var airbus:=true
 var panel_color:Color
 var label_list:=[]
 var last_frame:=-1
+var prime_frames:=3
+var last_power:=false
 var trim:=Geo.new()
 var camera:Camera3D
 
@@ -236,11 +238,17 @@ func build(index:int,cam:Camera3D):
     trim=null
 
 func tick(s):
-    if not visible: visible=s.camera in [1,8]
+    if not visible or instruments.sim!=s or last_power!=s.trip.battery:
+        visible=s.camera in [1,8]
+        prime_frames=3
+        last_power=s.trip.battery
     if not visible: return
     rotation.x=.60 if s.camera==8 else 0.
     var frame:=floori(s.time*20.)
-    if frame==last_frame and instruments.sim==s: return
+    # On a view swap the new SubViewport can be registered a frame after _draw.
+    # Refresh the first few frames even when the simulation is paused.
+    if prime_frames==0 and frame==last_frame: return
+    prime_frames=maxi(0,prime_frames-1)
     last_frame=frame
     instruments.sim=s
     instruments.queue_redraw()
