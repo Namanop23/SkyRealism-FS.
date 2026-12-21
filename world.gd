@@ -32,6 +32,10 @@ var cars:=[]
 var approach_lamps:MeshInstance3D
 var papi:=[]
 var obstacles:={}
+var strip_material:=ShaderMaterial.new()
+var tiles:=[]
+var tile_center:=999
+var previous_shift:=-1.
 var noise_texture:=NoiseTexture2D.new()
 var field:MeshInstance3D
 var plane_light:=SpotLight3D.new()
@@ -89,6 +93,21 @@ func setup():
     plane_light.spot_angle=19.
     plane_light.spot_attenuation=.33
     plane_light.light_energy=6.
+    strip_material.shader=preload("res://corridor.gdshader")
+    strip_material.set_shader_parameter("grain",noise_texture)
+    var surface:=PlaneMesh.new()
+    surface.size=Vector2(60000.,8192.)
+    surface.subdivide_width=239
+    surface.subdivide_depth=39
+    for i in 9:
+        var tile:=MeshInstance3D.new()
+        tile.mesh=surface
+        tile.material_override=strip_material
+        tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        tile.extra_cull_margin=180.
+        tile.visible=false
+        tiles.append(tile)
+        add_child(tile)
     coast()
     airport()
     town()
@@ -120,7 +139,7 @@ func elevation(x:float,z:float)->float:
 
 func coast():
     var ocean:=Geo.new()
-    sheet(ocean,0,0,108000,108000,-5.1,Color.WHITE)
+    sheet(ocean,0,0,216000,216000,-5.1,Color.WHITE)
     ocean.finish(self,false,false,water)
     var g:=Geo.new()
     var previous:=[]
@@ -392,6 +411,11 @@ func town():
 
 func collision(p:Vector3)->bool:
     if p.y>2000: return false
+    if tile_center!=999:
+        var z:=p.z-previous_shift
+        var band:=smoothstep(6600.,12200.,minf(-z,previous_range+z))
+        var wave:float=(sin(p.x*.00026)+cos(z*.0004))*21.+cos(p.x*.000533+z*.000821)*9.
+        if p.y<maxf(-5.1,-48.+(74.+wave)*band): return true
     var k:=Vector2i(roundi(p.x/133.),roundi(p.z/133.))
     if obstacles.has(k):
         var b:Vector3=obstacles[k]
@@ -400,7 +424,23 @@ func collision(p:Vector3)->bool:
     if absf(p.x+192)<13 and absf(p.z-612)<13 and p.y<75: return true
     return p.y<elevation(p.x,p.z)
 
+func update_tiles(s):
+    # Keep only the nearby grid in the frame. Reuse all buffers across rebases.
+    var index:int=roundi((s.trip.shift-s.pos.z)/8192.) if s.trip.active else 999
+    if tile_center==index and previous_shift==s.trip.shift and s.trip.metres==previous_range: return
+    tile_center=index
+    previous_shift=s.trip.shift
+    previous_range=s.trip.metres
+    strip_material.set_shader_parameter("shift",s.trip.shift)
+    strip_material.set_shader_parameter("distance_m",s.trip.metres)
+    for j in tiles.size():
+        var center:float=(tile_center+j-4)*8192.
+        tiles[j].position.z=s.trip.shift-center
+        tiles[j].visible=s.trip.active and center>2000. and center<s.trip.metres-2000.
+
+var previous_range:=-1.
 func tick(s,dt:float):
+    update_tiles(s)
     var step:=floori(clock*12.)
     clock+=dt
     if last_weather!=s.weather or step!=floori(clock*12.) or dt==0:
@@ -445,7 +485,9 @@ func lighting(s):
     var shine:=Color("fff0cf").lerp(Color("ff9757"),dusk).darkened(clampf(1.-day+.66*storm,0,1))
     for pair in [["zenith",zenith],["horizon",horizon],["sun_color",shine],["sun_direction",dir],["coverage",cover],["daylight",day],["dusk",dusk],["storm",storm],["travel",clock*.00104],["flash",flash]]:
         sky_mat.set_shader_parameter(pair[0],pair[1])
-    sky_mat.set_shader_parameter("observer",s.pos)
+    sky_mat.set_shader_parameter("observer",s.pos-Vector3.BACK*s.trip.shift)
+    strip_material.set_shader_parameter("night",1.-day)
+    strip_material.set_shader_parameter("snow",float(s.weather==5))
     for material in [asphalt,walls]:
         material.set_shader_parameter("haze",horizon)
         material.set_shader_parameter("blue",zenith)

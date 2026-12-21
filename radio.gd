@@ -71,6 +71,7 @@ var stamp:=0.
 var previous:="contact"
 var muted:=false
 var enabled:=true
+var last_mix:=-1.
 
 func player():
     var obj:=AudioStreamPlayer.new()
@@ -170,7 +171,7 @@ func play_warning(key:String):
     callout.stream=samples[key]
     callout.play()
 
-func tick(s):
+func mix_output(s):
     var v:float=s.speed/137.
     var outside:bool=s.camera not in [1,2,3,6,8]
     var power:float=maxf(s.power,.86 if s.reverse else 0.)
@@ -192,6 +193,12 @@ func tick(s):
     ground.volume_db=db-37.+24.*minf(1.,v*2.) if s.ground and s.speed>2 else -70.
     ground.pitch_scale=clampf(.42+v,.5,1.7)
     radio.volume_db=-15. if callout.playing else -1.
+
+func tick(s):
+    # Dispatch flight events every tick and update gains at 30 Hz.
+    if s.time<last_mix or s.time-last_mix>=.032:
+        mix_output(s)
+        last_mix=s.time
     for key in s.actions:
         if key.begins_with("alt"): play_warning(key)
         elif enabled: pending.append(key)

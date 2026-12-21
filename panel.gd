@@ -129,7 +129,7 @@ func desk():
     var gate:bool=root.mode==3
     label(("E W R     /     "+Trip.CODES[root.route]) if gate else "M E R I D I A N    B A Y",x,133+y,17,LIME,399,0,true)
     var right:=w-pad-313.
-    button("route",("EWR   →   "+Trip.CODES[root.route]+"     •     Change route") if gate else "Gate to gate    →    EWR to JFK",right,98+y,313,52,gate,17)
+    button("route",("EWR   →   "+Trip.CODES[root.route]+"     •     Change route") if gate else "Gate to gate    →    EWR to "+Trip.CODES[root.route],right,98+y,313,52,gate,17)
     if gate: button("quick","Quick flight",right,30+y,164,49,false,16)
     else: button("quality",["Balanced","High detail","Battery saver"][root.fps_mode],right,30+y,164,49,false,16)
     label("Departure" if gate else "Flight deck",x-3,190+y,52,WHITE,421,0,true)
@@ -175,26 +175,27 @@ func selector(pk:String,nk:String,tag:String,value:String,x:float,y:float,bw:flo
         arrow(p,sign_x)
 
 func precipitation():
-    if s.weather not in [2,3,5]: return
+    if s.weather not in [2,3,5] or s.camera in [6,8]: return
     var flakes:bool=s.weather==5
     var t:float=s.time
     for n in (197 if s.weather==3 else 117):
         var d:float=.4+fmod(n*.674,1.)
         var y:=fposmod(n*173.47+t*d*(103. if flakes else 927.),h+39.)-26.
         var x:=fposmod(n*371.6-t*(53. if flakes else 263.)+cos(n*38.+t)*9.,w)
+        if s.camera==1 and (y<.117*h or y>.455*h or absf(x-mid)>265.+y*.37): continue
         if flakes: draw_circle(Vector2(x,y),1.95*d,Color(1.,1.,1.,.42))
         else: line(Vector2(x,y),Vector2(x-5*d,y+23*d),Color(.81,.93,1.,.256),1.24)
     if s.camera==1 and not flakes:
-        var pivot:=Vector2(mid-281,h-300)
-        var ang:float=-1.2+.883*sin(t*4.87) if s.wipers else -.17
+        var pivot:=Vector2(mid-281,h*.511)
+        var ang:float=-.484+.448*sin(t*4.87) if s.wipers else -.049
         var b:=Vector2.from_angle(ang)
         for n in 61:
-            var p:=Vector2(mid-410+fmod(n*137.9,811.),fposmod(n*79.14+t*17,h-304))
+            var p:=Vector2(mid-319+fmod(n*137.9,638.),.153*h+fposmod(n*79.14+t*17,h*.337))
             if s.wipers and p.distance_to(pivot)<440 and p.x>mid-423: continue
             draw_circle(p,2.55,Color("96b7cb88"))
             draw_arc(p,2.15,-PI*.93,-PI*.22,7,WHITE,1.,true)
         line(pivot,pivot+b*247.,Color("182838"),5.)
-        line(pivot+b*112.,pivot+b*440.,INK,6.)
+        line(pivot+b*112.,pivot+b*374.,INK,6.)
         draw_circle(pivot+b*245,6.,MIST)
     if root.world.flash>0: draw_rect(Rect2(0,0,w,h),Color(.87,.92,1.,.48*root.world.flash))
 

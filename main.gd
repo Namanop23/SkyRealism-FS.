@@ -174,13 +174,14 @@ func _notification(what):
 
 func _physics_process(dt):
     if not in_flight or halted(): return
-    if tilt and not panel.stick_active():
+    if tilt and not panel.stick_active() and not s.trip.locked() and not s.trip.assisted:
         var acc:=Input.get_accelerometer()
         var cmd:=Vector2(acc.x-trim.x,trim.z-acc.z)*.25
         if cmd.length()<.108: cmd=Vector2.ZERO
         s.stick=s.stick.lerp(cmd.limit_length(1.),.2)
     s.physics(dt)
     if s.trip.shift!=last_shift:
+        world.update_tiles(s)
         last_shift=s.trip.shift
         flyby_set=false
         s.tell("Entering "+Journey.NAMES[route]+" sector")
@@ -209,8 +210,8 @@ func position_camera(dt:float):
     plane.animate(dt,s)
     ramp.visible=absf(s.pos.x)<4000. and absf(s.pos.z)<4800.
     if ramp.visible: ramp.tick(s,plane,world.clock)
-    if deck: deck.visible=false
-    if cabin: cabin.visible=false
+    if deck and s.camera not in [1,8] and deck.visible: deck.visible=false
+    if cabin and s.camera!=6 and cabin.visible: cabin.visible=false
     view.near=.47
     if not in_flight:
         var yaw:= -1.31
@@ -255,7 +256,7 @@ func position_camera(dt:float):
                 cabin=Cabin.new()
                 add_child(cabin)
                 cabin.build(plane)
-            cabin.visible=true
+            if not cabin.visible: cabin.visible=true
             cabin.basis=b
             cabin.position=s.pos+b*Vector3(0,plane.door_home.y-.92,-.376*length)
             cabin.tick(s)
@@ -264,8 +265,8 @@ func position_camera(dt:float):
         7:
             view.fov=51.
             if s.trip.active and s.pos.distance_to(s.trip.stand)<75.:
-                view.position=s.trip.stand+Vector3(.09*length,6.,.784*span)
-                view.look_at(s.pos+b*Vector3(0,0,-.215*length))
+                view.position=s.trip.stand+Vector3(.161*length,9.1,.946*span)
+                view.look_at(s.pos+b*Vector3(0,1.8,-.159*length))
             else:
                 view.position=s.pos+b*Vector3(.728*span,.096*span,-.904*length)
                 view.look_at(s.pos+b*Vector3(0,0,-.055*length))

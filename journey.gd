@@ -289,7 +289,6 @@ func tick(s,dt:float):
                 s.pos.z+=metres
             if s.status==6:
                 assisted=false
-                assisted=false
                 s.actions.erase("parked")
                 return
             if s.ground and s.status==5: return

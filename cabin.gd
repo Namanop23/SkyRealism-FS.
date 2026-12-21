@@ -15,6 +15,8 @@ var lights
 var freight:=false
 var interior
 var fabric
+var upholstery:=ShaderMaterial.new()
+var last_frame:=-1
 
 func build(plane):
     freight=plane.kind==6 or plane.scheme=="UPS"
@@ -84,10 +86,12 @@ func build(plane):
                 seats.box(place+Vector3(0,.939,.31),Vector3(pitch*.682,.21,.01),Color("42738c") if (i+j)%4 else Color("417389"))
                 seats.box(place+Vector3(0,.68,.294),Vector3(.31,.153,.03),TRIM)
                 seats.box(place+Vector3(-pitch*.486*side,.676,0),Vector3(.041,.069,.442),TRIM)
-    interior=shell.finish(self,false,false)
+    upholstery.shader=preload("res://interior.gdshader")
+    upholstery.set_shader_parameter("cabin",true)
+    interior=shell.finish(self,false,false,upholstery)
     lights=light.finish(self,false,false)
     if freight: return
-    fabric=seats.finish(self,false,false)
+    fabric=seats.finish(self,false,false,upholstery)
     # Fill seats in banks and walk passengers along the centre aisle as loading progresses.
     for b in 6:
         var group:=Geo.new()
@@ -99,7 +103,7 @@ func build(plane):
                     var col:Color=[Color("483128"),Color("2a2522"),Color("a98458"),Color("2c2121")][(i*3+j)%4]
                     group.oval(p,Vector3(.101,.142,.116),col,7,4)
                     group.box(p-Vector3.UP*.232,Vector3(.358,.24,.2),[Color("687d8b"),Color("ac625b"),DARK][(i+j)%3])
-        groups.append(group.finish(self,false,false))
+        groups.append(group.finish(self,false,false,upholstery))
     for i in 5: passengers(i)
 
 func passengers(i:int):
@@ -133,12 +137,13 @@ func passengers(i:int):
     walkers.append([actor,limbs])
 
 func tick(s):
-    if not visible: return
+    if not visible or floori(s.time*30.)==last_frame: return
+    last_frame=floori(s.time*30.)
     var f:float=s.trip.service if s.trip.active else 1.
     var powered:bool=s.trip.battery or s.trip.apu or s.running or s.trip.phase in [Trip.EXIT,Trip.DONE]
     lights.visible=powered
-    interior.material_override.albedo_color=Color.WHITE if powered else Color("4a5364")
-    if fabric: fabric.material_override.albedo_color=interior.material_override.albedo_color
+    upholstery.set_shader_parameter("power",float(powered))
+    upholstery.set_shader_parameter("daylight",smoothstep(-.21,.31,sin((s.hour-6.)*PI/12.)))
     for i in groups.size(): groups[i].visible=f>(i+.5)/6.
     for i in stow.size(): stow[i].visible=f>float(i)/stow.size()
     for k in walkers.size():

@@ -51,6 +51,7 @@ func tour():
     scene.route=0
     scene.hour=1
     scene.weather=1
+    await capture("departure")
     scene.start()
     scene.act("hud")
     scene.act("view1")
@@ -65,9 +66,46 @@ func tour():
     scene.act("view4")
     scene.orbit=Vector2(-.76,.365)
     await capture("gate")
+    scene.orbit=Vector2(2.29,.30)
+    await capture("loading")
+    scene.s.hour=20.45
+    scene.world.tick(scene.s,0.)
+    scene.orbit=Vector2(-.98,.29)
+    await capture("apron-night")
+    scene.s.hour=11.55
+    scene.world.tick(scene.s,0.)
     scene.act("view1")
     scene.act("hud")
     await capture("checklist")
+    scene.act("hud")
+    scene.act("view4")
+    for n in 900: scene.s.physics(1./60)
+    scene.act("journey")
+    for n in 960: scene.s.physics(1./60)
+    scene.orbit=Vector2(-2.42,.232)
+    await capture("pushback")
+    scene.act("menu")
+    scene.airframe=3
+    scene.paint=1
+    scene.mode=3
+    scene.route=1
+    scene.hour=2
+    scene.start()
+    scene.act("hud")
+    for n in 60*950:
+        if scene.s.trip.phase in [1,2,4,6,8]: scene.act("journey")
+        scene.s.physics(1./60)
+        if scene.s.trip.shift>0.: break
+    scene.world.tick(scene.s,0.)
+    scene.orbit=Vector2(-2.42,.173)
+    await capture("cruise")
+    scene.orbit=Vector2(.65,.492)
+    scene.s.hour=12.4
+    scene.world.tick(scene.s,0.)
+    await capture("corridor")
+    scene.act("view1")
+    await capture("instruments")
+    scene.paint=0
     scene.act("menu")
     scene.airframe=4
     scene.mode=1
@@ -93,7 +131,15 @@ func tour():
     await capture("city")
     scene.act("map")
     scene.act("view2")
+    scene.act("hud")
     await capture("wing")
+    scene.act("view4")
+    scene.orbit=Vector2(-2.31,.216)
+    scene.s.hour=17.21
+    scene.world.tick(scene.s,0.)
+    await capture("superjumbo")
+    scene.act("hud")
+    scene.act("view2")
     scene.act("ap")
     await capture("ap")
     scene.act("back")

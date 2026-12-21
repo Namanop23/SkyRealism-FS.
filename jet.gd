@@ -363,7 +363,8 @@ func wings(s:float):
                     var u:float=cuts[n]
                     var v:float=cuts[n+1]
                     body.beam(lead.lerp(rear,u)+Vector3.UP*(.004+chord*.038*sin(pow(u,.64)*PI)),lead.lerp(rear,v)+Vector3.UP*(.004+chord*.038*sin(pow(v,.64)*PI)),.013,.012,Color("637383"))
-                body.beam(lead.lerp(rear,.725)+Vector3.DOWN*.13,rear+Vector3(0,-.185,.046*L),.20,.20,Color("acb4ba"))
+                if half_panel==0 and j in [2,5]:
+                    body.oval(rear+Vector3(0,-.134,-.008*L),Vector3(.164,.166,.047*L),Color("a5aeb7"),10,5)
     var high:=c+Vector3(s*half*.021,r*(.47 if kind==5 else .986),L*.039)
     if kind in [2,4,6]:
         panel(c,c+Vector3(s*half*.059,.44,.045*L),c+Vector3(s*half*.059,.43,.056*L),f,.047,WHITE)
@@ -383,11 +384,11 @@ func wings(s:float):
         var v1:=e if inner else f
         var setlist:=ailerons if p.x>.63 else flaps
         movable(v0.lerp(v1,p.x),v0.lerp(v1,p.y),L*(.037 if inner else (.021 if p.x<.6 else .014)),L*(.033 if inner else .012),setlist)
-    for t in [.09,.245,.395,.55]:
+    for t in [.136,.382,.59]:
         var start:=b.lerp(c,t)
         var end:=e.lerp(f,t)
         body.beam(start,end,.031,.026,STEEL)
-        body.beam(start.lerp(end,.65)+Vector3.DOWN*.254,end+Vector3(0,-.24,.046*L),.26,.226,STEEL)
+        body.oval(end+Vector3(0,-.104,-.006*L),Vector3(.133,.132,.034*L),Color("b3bdc7"),10,5)
     movable(e+Vector3(0,.061,-.047*L),e.lerp(f,.56)+Vector3(0,.062,-.02*L),L*.031,L*.014,spoilers)
     body.beam(b,c,.102,.086,Color("b3c3cc"))
     body.beam(b.lerp(e,.21),c.lerp(f,.21),.025,.025,STEEL)

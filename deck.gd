@@ -10,6 +10,8 @@ const WHITE=Color("dee5e3")
 const GOLD=Color("ffbf62")
 const GREEN=Color("77ffae")
 const FACES=["495f74","71695c","42484c","394c61","574f4a","405464","746251","706258"]
+var finish:=ShaderMaterial.new()
+var switches:={}
 var ports:={}
 var knobs:={}
 var lamps:={}
@@ -75,6 +77,14 @@ func keycap(key:String,title:String,x:float,y:float,z:float):
     var lamp=light.finish(self,false,false)
     lamp.position=p+Vector3(0,.016,.026)
     lamps[key]=lamp
+    if key in ["powerup","apu","engine","brk","flap","spoiler","rev","atc"]:
+        var lever:=Geo.new()
+        lever.oval(Vector3.ZERO,Vector3(.018,.017,.01),INK,10,5)
+        lever.box(Vector3(0,0,.016),Vector3(.009,.009,.039),EDGE)
+        lever.oval(Vector3(0,0,.036),Vector3(.012,.012,.019),CAP,10,5)
+        var toggle=lever.finish(self,false,false)
+        toggle.position=p+Vector3(-.041 if x<0 else .041,0,.019)
+        if key!="atc": switches[key]=toggle
 
 func build(index:int,cam:Camera3D):
     camera=cam
@@ -87,6 +97,23 @@ func build(index:int,cam:Camera3D):
     var w:float=[.96,.94,1.17,1.146,1.11,1.22,1.01,1.065][index]
     var post:float=[.78,.705,.84,.82,.764,.87,.741,.80][index]
     # Coaming, sidewalls, visor rail and multi-layer windscreen frames.
+    # Enclose the footwell and pedestal on both sides of the console view.
+    trim.box(Vector3(0,-1.144,-.57),Vector3(4.,.06,1.78),INK)
+    trim.box(Vector3(0,-.79,-1.153),Vector3(3.75,.77,.128),PLATE)
+    trim.box(Vector3(0,-1.044,-.674),Vector3(.55,.22,.292),PLATE)
+    for side in [-1.,1.]:
+        var sidewall:Color=panel_color.darkened(.44)
+        trim.box(Vector3(side*1.17,-.683,-.506),Vector3(.128,1.06,1.21),sidewall)
+        box(trim,Vector3(side*1.046,-.64,-.522),Vector3(.26,.84,.92),sidewall)
+        box(trim,Vector3(side*.846,-.77,-.679),Vector3(.19,.43,.533),INK)
+        for j in 11:
+            trim.box(Vector3(side*.842,-.56,-.91+.037*j),Vector3(.145,.014,.014),EDGE)
+        for k in 2:
+            var z:=.376+.213*k
+            box(trim,Vector3(side*z,-1.044,-.75),Vector3(.148,.16,.043),EDGE)
+            for j in 4: trim.box(Vector3(side*z,-1.095+j*.033,-.72),Vector3(.117,.016,.018),INK)
+        for j in 8:
+            trim.box(Vector3(side*(.411+j*.061),-.525,-1.007),Vector3(.02,.023,.028),INK)
     box(trim,Vector3(0,-.46,-1.09),Vector3(2.5,.78,.14),panel_color.darkened(.17))
     box(trim,Vector3(0,-.077,-1.025),Vector3(1.98,.045,.227),INK)
     box(trim,Vector3(0,-.047,-1.11),Vector3(2.58,.038,.143),PLATE)
@@ -156,6 +183,18 @@ func build(index:int,cam:Camera3D):
                 trim.box(p+Vector3(0,.019,.017),Vector3(.019,.004,.007),EDGE)
     # Centre pedestal. The console camera brings the levers into reach.
     box(trim,Vector3(0,-.771,-.806),Vector3(1.48,.415,.264),panel_color.darkened(.21))
+    # Recessed throttle detents, panel seams and screw heads.
+    for side in [-1.,1.]:
+        box(trim,Vector3(.426*side,-.776,-.674),Vector3(.333,.328,.021),panel_color.darkened(.35))
+        for i in 4:
+            trim.oval(Vector3(side*(.278+(i%2)*.284),-.625-(.296 if i>=2 else 0.),-.661),Vector3(.007,.007,.004),CAP,7,4)
+        box(trim,Vector3(side*.652,-.76,-.671),Vector3(.089,.244,.019),INK)
+        for i in 8:
+            trim.box(Vector3(.652*side,-.665-.025*i,-.656),Vector3(.061,.009,.015),EDGE)
+        trim.box(Vector3(side*.49,-.561,-.795),Vector3(.424,.012,.214),PLATE)
+        for j in 3:
+            for i in 6:
+                trim.box(Vector3(side*(.351+.056*i),-.549,-.857+.06*j),Vector3(.042,.018,.038),EDGE)
     box(trim,Vector3(0,-.781,-.658),Vector3(.48,.372,.037),PLATE)
     label("THRUST",Vector3(0,-.631,-.631),.021)
     for j in engines:
@@ -192,11 +231,12 @@ func build(index:int,cam:Camera3D):
         yoke.box(Vector3.BACK*.04,Vector3(.058,.009,.008),CAP)
     stick=yoke.finish(self,false,false)
     stick.position=Vector3(-.59 if airbus else -.487,-.521 if airbus else -.596,-.815)
-    trim.finish(self,false,false)
+    finish.shader=preload("res://interior.gdshader")
+    trim.finish(self,false,false,finish)
     trim=null
 
 func tick(s):
-    visible=s.camera in [1,8]
+    if not visible: visible=s.camera in [1,8]
     if not visible: return
     rotation.x=.60 if s.camera==8 else 0.
     var frame:=floori(s.time*20.)
@@ -206,12 +246,16 @@ func tick(s):
     instruments.queue_redraw()
     viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
     var on:bool=s.trip.battery
+    finish.set_shader_parameter("daylight",smoothstep(-.21,.31,sin((s.hour-6.)*PI/12.)))
+    finish.set_shader_parameter("power",float(on))
     for i in 3: data[i].text=(["%03d"%s.spd_sel,"%03d"%s.hdg_sel,"%05d"%s.alt_sel][i] if on else "")
     knobs.h.rotation.z=-deg_to_rad(s.hdg_sel)
     knobs.s.rotation.z=-s.spd_sel*.068
     knobs.a.rotation.z=-s.alt_sel*.0016
     var states={"hold":s.ap,"ils":s.ils,"lamp":s.lights,"beacon":s.beacon,"wipe":s.wipers,"gear":s.gear,"engine":s.running,"brk":s.brakes,"flap":s.flap>0,"spoiler":s.spoilers,"apu":s.trip.apu,"powerup":on,"rev":s.reverse,"atc":true}
     for key in lamps: lamps[key].visible=on and states[key]
+    for key in switches:
+        switches[key].rotation.x=-.76 if states[key] else .76
     for l in levers: l.position.y=-.92+s.gas*.224
     stick.rotation.z=-s.stick.x*(.46 if airbus else 1.12)
     stick.rotation.x=s.stick.y*.37
