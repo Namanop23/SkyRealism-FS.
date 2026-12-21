@@ -210,7 +210,30 @@ func airport():
     ground.finish(self,true,false)
     marks.finish(self,true,false)
     terminal(islands)
+    apron_details(islands)
     islands.finish(self)
+
+func apron_details(g):
+    var markings:=Geo.new()
+    for j in range(-8,9):
+        var z:=j*91.
+        # Gate guidance lines and equipment safety boundaries.
+        sheet(markings,-300,z,65.,.32,.084,TAXI)
+        sheet(markings,-267,z, .42,13.,.084,PAINT)
+        for side in [-1,1]:
+            sheet(markings,-305,z+side*33.,69.,.26,.084,PAINT)
+        # Ground service equipment beside the terminal, away from taxi lanes.
+        g.box(Vector3(-365,1.1,z-28),Vector3(5.8,2.2,2.6),Color("e8e8df"))
+        g.box(Vector3(-362.8,1.55,z-28),Vector3(1.5,1.1,2.5),GLASS)
+        for n in 3:
+            var x:float=-357.+n*3.4
+            g.box(Vector3(x,.65,z-28),Vector3(2.9,1.3,2.1),Color("b9c3c9"))
+            for side in [-1,1]:
+                g.box(Vector3(x,.28,z-28+side*1.05),Vector3(1.8,.55,.22),Color("30343a"))
+        # Roof ventilation and mechanical equipment.
+        for n in 3:
+            g.box(Vector3(-429.+n*13.,22.1,z-19),Vector3(7.,2.2,5.),Color("8d999f"))
+    markings.finish(self,true,false)
 
 func terminal(g):
     var windows:=Geo.new()
