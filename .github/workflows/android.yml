@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, flight-deck]
+    branches: [main, flight-deck, feature/skyrealism-horizon]
   workflow_dispatch:
 permissions:
   contents: read
@@ -35,26 +35,39 @@ jobs:
           mkdir -p ~/.android ~/.config/godot build
           test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
+      - name: Keep the preview separate from existing installations
+        if: github.ref == 'refs/heads/feature/skyrealism-horizon'
+        run: |
+          sed -i 's/org.skyrealism.fs.bay"/org.skyrealism.fs.bay.preview"/; s/package\/name="SkyRealism Bay"/package\/name="SkyRealism Horizon"/; s|version/code=.*|version/code=${{ github.run_number }}|' export_presets.cfg
       - name: Import and export
         run: |
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
           godot --headless --editor --import --path . 
+          export XDG_DATA_HOME="$RUNNER_TEMP/testdata"
+          set -eo pipefail
+          if test -f tests/turnaround.gd; then
+            timeout 100 godot --headless --path . --script res://tests/turnaround.gd 2>&1 | tee /tmp/gates.log
+            grep -q 'Journey tests passed' /tmp/gates.log
+          fi
           godot --headless --path . --script res://tests/physics.gd 2>&1 | tee /tmp/physics.log
           grep -q "Scenarios 96 failures 0" /tmp/physics.log
           godot --headless --path . --script res://tests/preview.gd 2>&1 | tee /tmp/check.log
           grep -q "View tests complete" /tmp/check.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/check.log ; then exit 1; fi
+          export XDG_DATA_HOME="$RUNNER_TEMP/testcontrol"
           godot --headless --path . --script res://tests/controls.gd 2>&1 | tee /tmp/inputs.log
           grep -q "Control tests completed with 0 errors" /tmp/inputs.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/inputs.log ; then exit 1; fi
+          unset XDG_DATA_HOME
           ls -lh ~/.local/share/godot/export_templates/4.4.1.stable/android*
           ls -l "$ANDROID_HOME/build-tools"
           sed -i 's|custom_template/debug=""|custom_template/debug="'"$HOME"'/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"|' export_presets.cfg
           godot --headless --verbose --path . --export-debug Android build/SkyRealism.apk
           test -s build/SkyRealism.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify build/SkyRealism.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs build/SkyRealism.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/SkyRealism.apk | grep -E "^package:|^native-code"
       - uses: actions/upload-artifact@v4
         with:
           name: SkyRealism-Android
@@ -96,7 +109,7 @@ jobs:
           path: ${{ runner.temp }}/views
           if-no-files-found: warn
   android-check:
-    if: github.ref == 'refs/heads/flight-deck'
+    if: github.ref == 'refs/heads/flight-deck' || github.ref == 'refs/heads/feature/skyrealism-horizon'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     needs: build
@@ -144,6 +157,7 @@ jobs:
           adb shell input keyevent 82
           adb install -r SkyRealism.apk
           package=org.skyrealism.fs.bay
+          if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-horizon' ]]; then package="$package.preview"; fi
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
           sleep 12
           adb logcat -c
