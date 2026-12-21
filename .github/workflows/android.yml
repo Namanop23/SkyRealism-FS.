@@ -36,9 +36,13 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
       - name: Import and export
         run: |
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
           godot --headless --editor --import --path . 
           godot --headless --path . --export-debug Android build/SkyRealism.apk
           test -s build/SkyRealism.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify build/SkyRealism.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SkyRealism-Android
