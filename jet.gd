@@ -53,6 +53,7 @@ var fans:Array=[]
 var elevators:Array=[]
 var ailerons:Array=[]
 var nav:Array=[]
+var steady:Array=[]
 var fine:=true
 var airframe:MeshInstance3D
 var letters: Array=[]
@@ -308,6 +309,7 @@ func marker(pos:Vector3,c:Color,flash:bool):
     add_child(light)
     light.position=pos
     if flash: nav.append(light)
+    else: steady.append(light)
 
 func undercarriage():
     wheels=Node3D.new()
@@ -350,5 +352,6 @@ func animate(dt:float,sim):
     for f in spoilers: f.rotation.x=-sim.spoiler_amount*.84
     for f in elevators: f.rotation.x=-sim.stick.y*.38
     for f in ailerons: f.rotation.x=signf(f.position.x)*sim.stick.x*-.38
-    for f in fans: f.rotate_z(dt*(3.+sim.power*90.))
-    for f in nav: f.visible=fmod(sim.time,1.29)<.114
+    for f in fans: f.rotate_z(dt*((3. if sim.running else 0.)+sim.power*90.))
+    for f in nav: f.visible=sim.beacon and fmod(sim.time,1.29)<.114
+    for f in steady: f.visible=sim.beacon

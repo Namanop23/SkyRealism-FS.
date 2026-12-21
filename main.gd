@@ -22,6 +22,7 @@ var in_flight:=false
 var t:=0.
 var orbit:=Vector2(-2.24,.22)
 var flyby_set:=false
+var map_visible:=false
 var tilt:=false
 var trim:=Vector3.ZERO
 var help:=true
@@ -143,12 +144,12 @@ func position_camera(dt:float):
         var b:=Basis(Vector3.UP,yaw)
         plane.basis=b*Basis.from_euler(Vector3(.034,0,-.119+.036*sin(.216*t)))
         view.fov=32.
-        var angle:float=-2.46+.18*sin(t*.12)
+        var angle:float=-2.35+.12*sin(t*.12)
         var arm:=b*Vector3(sin(angle),.18+.055*sin(t*.147),cos(angle)).normalized()
         var right:=Vector3.UP.cross(arm).normalized()
-        var extent:=maxf(span,length*.91)
-        var focus:Vector3=s.pos-right*extent*.339+Vector3.UP*extent*.012
-        view.position=focus+arm*extent*1.675
+        var extent:=maxf(span,length*.98)
+        var focus:Vector3=s.pos-right*extent*.284+Vector3.UP*extent*.012
+        view.position=focus+arm*extent*1.86
         view.look_at(focus)
         return
     var yaw_basis:=Basis(Vector3.UP,-s.hdg)
@@ -207,7 +208,7 @@ func act(key:String):
             s.hour=HOURS[hour]
         "start": start()
         "menu": open_desk()
-        "pause","help","credits","conditions","atc","ap","cam":
+        "pause","help","credits","conditions","atc","ap","cam","systems":
             switch_page("" if screen==key else key)
         "back": switch_page(("pause" if in_flight else "desk") if screen in ["credits","help"] else "")
         "sound": radio.apply_mute(not radio.muted)
@@ -216,6 +217,23 @@ func act(key:String):
             trim=Input.get_accelerometer()
             tilt=not tilt
         "guides": help=not help
+        "map": map_visible=not map_visible
+        "engine":
+            if s.ground and s.speed<3.:
+                s.running=not s.running
+                s.gas=0.
+                s.reverse=false
+                s.brakes=not s.running
+                s.tell("Engine start" if s.running else "Engines off")
+            else:
+                s.tell("Stop on the ground first")
+                switch_page("")
+        "lamp": s.lights=not s.lights
+        "beacon": s.beacon=not s.beacon
+        "wipe": s.wipers=not s.wipers
+        "flap-","flap+":
+            s.manual()
+            s.flap=clampi(s.flap+(1 if key=="flap+" else -1),0,3) if s.speed*1.944<255 else 0
         "brk":
             s.brakes=not s.brakes
             if not s.brakes: s.auto_roll=false

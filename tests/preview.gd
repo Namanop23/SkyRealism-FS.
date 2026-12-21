@@ -19,7 +19,9 @@ func capture(key:String):
 func tour():
     render=DisplayServer.get_name()!="headless"
     out=OS.get_environment("RUNNER_TEMP")+"/views"
-    if render: DirAccess.make_dir_recursive_absolute(out)
+    if render:
+        DirAccess.make_dir_recursive_absolute(out)
+        root.size=Vector2i(1544,720)
     scene=load("res://main.tscn").instantiate()
     root.add_child(scene)
     scene.set_physics_process(false)
@@ -27,6 +29,9 @@ func tour():
     await capture("desk")
     scene.act("start")
     await capture("chase")
+    scene.act("systems")
+    await capture("switches")
+    scene.act("back")
     scene.act("view1")
     await capture("pilot")
     scene.act("view4")
@@ -37,7 +42,9 @@ func tour():
     scene.weather=1
     scene.airframe=5
     scene.start()
+    scene.act("map")
     await capture("city")
+    scene.act("map")
     scene.act("view2")
     await capture("wing")
     scene.act("ap")
@@ -51,6 +58,7 @@ func tour():
     scene.start()
     for n in 75: scene._physics_process(1./60)
     scene.act("view1")
+    scene.act("wipe")
     await capture("night")
     scene.act("atc")
     await capture("atc")

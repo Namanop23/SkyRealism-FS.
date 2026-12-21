@@ -171,6 +171,10 @@ func tick(s):
     engines.pitch_scale=.67+.51*power
     rumble.volume_db=db-25.+13.*power
     rumble.pitch_scale=.62+1.25*power
+    if not s.running:
+        var gain:=linear_to_db(clampf(s.power*9.,.001,1.))
+        engines.volume_db+=gain
+        rumble.volume_db+=gain
     wind.volume_db=db-49.+34.*minf(1.25,v)
     wind.pitch_scale=.65+minf(.63,v*.55)
     noise.volume_db=-15. if s.weather in [2,3] else (-35. if radio.playing else -66.)

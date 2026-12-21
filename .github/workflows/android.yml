@@ -78,6 +78,9 @@ jobs:
           if ! command -v xvfb-run ; then sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dri ; fi
           godot --headless --editor --import --path .
           mkdir -p "$RUNNER_TEMP/views"
+          if ! ls /usr/share/vulkan/icd.d/lvp*.json 1>/dev/null 2>&1 ; then
+            (sudo apt-get -qq update && sudo apt-get -qq install -y mesa-vulkan-drivers libvulkan1) || echo "Using OpenGL preview"
+          fi
           method=gl_compatibility
           if ls /usr/share/vulkan/icd.d/lvp*.json 1>/dev/null 2>&1 ; then
             export VK_ICD_FILENAMES="$(ls /usr/share/vulkan/icd.d/lvp*.json | head -n1)"
@@ -91,4 +94,52 @@ jobs:
         with:
           name: FlightViews
           path: ${{ runner.temp }}/views
+          if-no-files-found: warn
+  android-check:
+    if: github.ref == 'refs/heads/flight-deck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    needs: build
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SkyRealism-Android
+      - name: Test the ARM64 package on a local Android emulator when translation is available
+        run: |
+          set -eo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          if [[ ! -e /dev/kvm ]]; then echo "Hardware acceleration unavailable"; exit 0; fi
+          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$USER:rw" /dev/kvm ; fi
+          # A disposable Google APIs image can run ARM64 apps on hosted x86_64 runners.
+          sysimage='system-images;android-34;google_apis;x86_64'
+          sdkmanager --install 'emulator' 'platform-tools' "$sysimage" > /tmp/sdk.log
+          echo no | avdmanager create avd -f -n bay -k "$sysimage"
+          emulator -avd bay -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 > /tmp/emu.log 2>&1 &
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          timeout 75 adb wait-for-device || { tail -25 /tmp/emu.log; exit 1; }
+          for i in $(seq 1 50); do
+            if adb shell getprop sys.boot_completed | grep -q 1 ; then break; fi
+            sleep 2
+          done
+          adb shell getprop ro.product.cpu.abilist
+          if ! adb shell getprop ro.product.cpu.abilist | grep -q arm64 ; then echo "ARM translation not present"; exit 0; fi
+          adb shell wm size 720x1440
+          adb shell input keyevent 82
+          adb install -r SkyRealism.apk
+          package=org.skyrealism.fs.bay
+          activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
+          adb shell am start -W -n "$activity"
+          sleep 21
+          mkdir -p screens
+          adb exec-out screencap -p > screens/android.png
+          adb shell input tap 224 602
+          sleep 10
+          adb exec-out screencap -p > screens/game.png
+          adb logcat -d -s godot:I AndroidRuntime:E | tail -50
+          adb shell pidof "$package"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AndroidScreen
+          path: screens
           if-no-files-found: warn

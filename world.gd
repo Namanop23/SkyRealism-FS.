@@ -353,7 +353,7 @@ func tick(s,dt:float):
         var radius:=3520.+i*790
         jet.position=Vector3(radius*sin(turn),426.+i*248.+sin(turn)*84.,-radius*cos(turn)-370.)
         jet.rotation=Vector3(.036,-turn-PI*.5,-.182)
-    plane_light.visible=s.legs>.62 and day<.74
+    plane_light.visible=s.lights and day<.74
     if plane_light.visible:
         plane_light.position=s.pos+Vector3(0,-.6,0)
         plane_light.rotation=Vector3(-.104,-s.hdg,0.)
@@ -389,11 +389,11 @@ func lighting(s):
         grass.set_shader_parameter("snow",float(s.weather==5))
         last_weather=s.weather
     env.ambient_light_color=Color("88a6df").lerp(Color("c6ddff"),day)
-    env.ambient_light_energy=.19+.328*day+flash
+    env.ambient_light_energy=.19+.309*day+flash
     light_shader.set_shader_parameter("night",1.-day)
     env.fog_light_color=horizon
-    env.fog_light_energy=.66+.36*day
-    env.fog_density=[.000132,.000165,.00027,.000382,.000975,.000407][s.weather]
+    env.fog_light_energy=.55+.29*day
+    env.fog_density=[.000094,.000117,.000241,.000328,.000975,.000407][s.weather]
     sun.look_at(-dir if y>0 else dir,Vector3.UP)
     sun.light_color=Color("b8d3ff") if y<0 else Color("fff4dc").lerp(Color("ffb272"),dusk)
     sun.light_energy=(.106+.718*day)*(1.-storm*.81)+flash*2.08

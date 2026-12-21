@@ -29,6 +29,10 @@ var power:=0.0
 var brakes:=false
 var reverse:=false
 var gear:=true
+var running:=true
+var lights:=true
+var beacon:=true
+var wipers:=false
 var legs:=1.0
 var flap:=1
 var flap_amount:=.3333
@@ -250,7 +254,11 @@ func physics(dt:float):
         var baseline:=.222+.17*flap_amount+.059*legs+v_cmd*.026
         gas=clampf(baseline+(spd_sel/KT-speed)*.09,0.,1.)
         if ils and agl()<6.: gas=0.
-    power=lerpf(power,maxf(.04,gas),1.-exp(-dt*(.63 if gas>power else .92)))
+    if not running:
+        gas=0.
+        reverse=false
+    var engine_target:=maxf(.04,gas) if running else 0.
+    power=lerpf(power,engine_target,1.-exp(-dt*(.63 if gas>power else .92)))
     legs=move_toward(legs,float(gear),dt*.27)
     flap_amount=move_toward(flap_amount,flap/3.,dt*.225)
     spoiler_amount=move_toward(spoiler_amount,float(spoilers),dt*1.62)
@@ -268,7 +276,7 @@ func physics(dt:float):
         var coeff:float=[1.,1.,.777,.711,.88,.55][weather]
         var force:=thrust_acc if not reverse else -1.45
         var brake:=3.9*coeff if brakes else 0.
-        var resistance:=.128+q*(drag0+.048*cl*cl)/mass
+        var resistance:=(.17 if speed<2. and gas<.075 else .128)+q*(drag0+.048*cl*cl)/mass
         speed=maxf(0.,speed+(force-brake-resistance)*dt)
         ground_speed=speed
         pos+=heading_vec*speed*dt
@@ -361,6 +369,7 @@ func on_approach() -> bool:
 
 func advice() -> String:
     if notice_time>0: return notice
+    if not running: return "Engines off   •   Open SYS to restart"
     if status==0: return "Slide THR up to start your takeoff roll"
     if status==1:
         if brakes: return "Release BRAKE to roll"

@@ -110,7 +110,7 @@ func _draw():
     if root.screen not in ["desk",""]:
         var page:String=root.screen
         buttons.clear()
-        if page in ["cam","ap","atc"]:
+        if page in ["cam","ap","atc","systems"]:
             hit("back",0,0,w,h)
             popover(page)
         else:
@@ -179,7 +179,48 @@ func precipitation():
         var x:=fposmod(n*371.6-t*(53. if flakes else 263.)+cos(n*38.+t)*9.,w)
         if flakes: draw_circle(Vector2(x,y),1.95*d,Color(1.,1.,1.,.42))
         else: line(Vector2(x,y),Vector2(x-5*d,y+23*d),Color(.81,.93,1.,.256),1.24)
+    if s.camera==1 and not flakes:
+        var pivot:=Vector2(mid-281,h-300)
+        var ang:float=-1.2+.883*sin(t*4.87) if s.wipers else -.17
+        var b:=Vector2.from_angle(ang)
+        for n in 61:
+            var p:=Vector2(mid-410+fmod(n*137.9,811.),fposmod(n*79.14+t*17,h-304))
+            if s.wipers and p.distance_to(pivot)<440 and p.x>mid-423: continue
+            draw_circle(p,2.55,Color("96b7cb88"))
+            draw_arc(p,2.15,-PI*.93,-PI*.22,7,WHITE,1.,true)
+        line(pivot,pivot+b*247.,Color("182838"),5.)
+        line(pivot+b*112.,pivot+b*440.,INK,6.)
+        draw_circle(pivot+b*245,6.,MIST)
     if root.world.flash>0: draw_rect(Rect2(0,0,w,h),Color(.87,.92,1.,.48*root.world.flash))
+
+func moving_map():
+    var p:=Vector2(pad+103,h-438)
+    var pos:=Vector2(s.pos.x,s.pos.z)
+    var scale_f:=84./maxf(6400.,pos.length()+1100.)
+    box(p.x-105,p.y-117,210,232,Color("051420e9"),16,Color("82b8d866"))
+    centre("N",p.x,p.y-102,11,AQUA)
+    for radius in [47,91]:
+        draw_arc(p,radius,0,TAU,68,Color("699baa77"),1.26,true)
+    line(p+Vector2(-90,0),p+Vector2(90,0),Color("699baa66"),1.25)
+    line(p+Vector2(0,-90),p+Vector2(0,90),Color("699baa66"),1.25)
+    var aim:=p+Vector2(0,1650*scale_f)
+    line(p-Vector2(0,1650*scale_f),aim,WHITE,4.)
+    line(aim,p+Vector2(0,5900*scale_f),LIME,1.8)
+    for d in [-1,1]:
+        line(aim,p+Vector2(d*1070.,5900.)*scale_f,Color("c1fd764e"),1.3)
+    label("36",aim.x+7,aim.y+6,12,LIME)
+    for jet in root.world.traffic:
+        var a:Vector2=Vector2(jet.position.x,jet.position.z)*scale_f
+        if a.length()>91: continue
+        var forward:Vector3=-jet.basis.z
+        draw_circle(p+a,2.8,AMBER)
+        line(p+a,p+a+Vector2(forward.x,forward.z)*9.,AMBER,1.6)
+    var own:=p+pos*scale_f
+    var b:=Vector2.from_angle(s.hdg-PI*.5)
+    var r:=b.orthogonal()
+    poly([own+b*10.,own-b*6.+r*6.,own-b*3.,own-b*6.-r*6.],AQUA)
+    var bearing:=roundi(fposmod(rad_to_deg(s.course_to_strip()),360))%360
+    centre("%03d°     •     %.1f NM"%( [bearing,s.distance_nm()] ),p.x,p.y+101,13,WHITE,191,true)
 
 func window_frame():
     for i in 3:
@@ -273,7 +314,7 @@ func cockpit():
             label("DOWN" if s.gear else "UP",x+93,y+170,14,LIME)
             label("FLAPS",x+15,y+190,13,MIST)
             label(["0","1","2","FULL"][s.flap],x+93,y+190,14,LIME)
-            centre("SPEED BRAKE" if s.spoilers else "ENG NORMAL",x+96,y+214,12,AMBER if s.spoilers else LIME)
+            centre("SPEED BRAKE" if s.spoilers else ("ENG NORMAL" if s.running else "ENG OFF"),x+96,y+214,12,AMBER if s.spoilers else LIME)
     for j in [-1,1]:
         var px:float=mid+j*355
         for n in 4:
@@ -299,10 +340,13 @@ func hud():
     if root.screen!="": return
     if root.radio.caption!="":
         var text:String=root.radio.caption
-        var wide:=clampf(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+193,608.,w-2*pad)
+        var wide:=clampf(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+193,608.,w-2*pad-326.)
         box(mid-wide*.5,89,wide,43,Color("061624db"),8)
         label(root.radio.speaker,mid-wide*.5+12,110,14,LIME,139,0,true)
         label(text,mid-wide*.5+159,110,17,WHITE,wide-174)
+    button("map","MAP",pad,83,74,44,root.map_visible,16)
+    button("systems","SYS",pad+81,83,74,44,false,16)
+    if root.map_visible: moving_map()
     if s.camera==0:
         var p:=Vector2(mid,h*.345)
         for d in [-1,1]:
@@ -362,11 +406,21 @@ func clock_text():
 func popover(page:String):
     var x:=w-pad-420
     var y:=88.
-    var bh:=334 if page!="ap" else 464
+    var bh:=464 if page in ["ap","systems"] else 334
     box(x,y,420,bh,Color("071522f8"),16,GREY)
-    label({"cam":"Camera","ap":"Autopilot","atc":"Bay radio"}[page],x+20,y+36,24,WHITE,251,0,true)
+    label({"cam":"Camera","ap":"Autopilot","atc":"Bay radio","systems":"Systems"}[page],x+20,y+36,24,WHITE,251,0,true)
     button("back","Close",x+308,y+12,96,46)
-    if page=="ap":
+    if page=="systems":
+        var options:=[["engine","Engines",s.running],["lamp","Landing lights",s.lights],["beacon","Nav lights",s.beacon],["wipe","Wipers",s.wipers],["spoiler","Spoilers",s.spoilers],["brk","Brakes",s.brakes]]
+        for i in 6:
+            button(options[i][0],options[i][1],x+16+(i%2)*197,y+78+floori(i/2.)*62.,189,54,options[i][2],17)
+        button("flap-","−",x+17,y+269,81,58,false,24)
+        centre("FLAPS  "+["0","1","2","FULL"][s.flap],x+209,y+297,18,WHITE,196,true)
+        button("flap+","+",x+321,y+269,81,58,false,24)
+        centre("Stop before switching engines on or off.",x+210,y+359,16,AQUA,388.)
+        centre("Wipers work in the cockpit during rain.",x+210,y+391,16,MIST,388.)
+        centre("Active switches are green.",x+210,y+426,16,MIST,388.)
+    elif page=="ap":
         button("hold","Hold targets",x+16,y+76,187,52,s.ap and not s.ils)
         button("ils","Auto land",x+213,y+76,190,52,s.ils)
         var rows:=[["h","HEADING","%03d°"%s.hdg_sel],["s","SPEED","%d kt"%s.spd_sel],["a","ALTITUDE","%d ft"%s.alt_sel],["trim","PITCH TRIM","%+.1f°"%rad_to_deg(s.pitch_trim)]]
