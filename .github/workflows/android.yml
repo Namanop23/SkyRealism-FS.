@@ -113,9 +113,22 @@ jobs:
           # A disposable Google APIs image can run ARM64 apps on hosted x86_64 runners.
           sysimage='system-images;android-34;google_apis;x86_64'
           sdkmanager --install 'emulator' 'platform-tools' "$sysimage" > /tmp/sdk.log
-          echo no | avdmanager create avd -f -n bay -k "$sysimage"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name bay --package "$sysimage" --device pixel_5 --path "$ANDROID_AVD_HOME/bay.avd"
+          test -s "$ANDROID_AVD_HOME/bay.avd/config.ini"
+          if [[ ! -s "$ANDROID_AVD_HOME/bay.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/bay.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/bay.ini"
+          fi
+          emulator -list-avds | grep -Fx bay
+          adb start-server
           emulator -avd bay -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 -cores 2 > /tmp/emu.log 2>&1 &
           trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          emupid=$!
+          sleep 4
+          kill -0 "$emupid" || { tail -35 /tmp/emu.log; exit 1; }
           timeout 75 adb wait-for-device || { tail -25 /tmp/emu.log; exit 1; }
           for i in $(seq 1 50); do
             if adb shell getprop sys.boot_completed | grep -q 1 ; then break; fi
@@ -128,8 +141,8 @@ jobs:
           adb install -r SkyRealism.apk
           package=org.skyrealism.fs.bay
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
-          adb shell am start -W -n "$activity"
-          sleep 21
+          adb shell am start -W -n "$activity" || adb logcat -d -s godot:I AndroidRuntime:E | tail -45
+          sleep 26
           mkdir -p screens
           adb exec-out screencap -p > screens/android.png
           adb shell input tap 224 602
