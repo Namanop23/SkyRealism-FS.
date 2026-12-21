@@ -2,9 +2,13 @@ extends Node3D
 const Geo=preload("res://geometry.gd")
 const Jet=preload("res://jet.gd")
 const HANGAR=Color("b2bdc2")
+const WHITE_METAL=Color("e1e7e8")
 const GLASS=Color("38576a")
 const TAXI=Color("f9c941")
 const PAINT=Color("f7f5ec")
+var relief:=ShaderMaterial.new()
+var parked:=[]
+var hero
 var env:=Environment.new()
 var sun:=DirectionalLight3D.new()
 var sky_mat:=ShaderMaterial.new()
@@ -13,11 +17,16 @@ var walls:=ShaderMaterial.new()
 var asphalt:=ShaderMaterial.new()
 var rng:=RandomNumberGenerator.new()
 var land_noise:=FastNoiseLite.new()
+var top_clouds:=ShaderMaterial.new()
+var layer:=MeshInstance3D.new()
+var apron_spots:=[]
 var day:=1.
 var flash:=0.
 var light_shader:=ShaderMaterial.new()
 var grass:=ShaderMaterial.new()
 var clock:=0.
+var last_shade:=-1
+var last_day:=-1.
 var last_weather:=-1
 var heat:=0.
 var storm:=0.
@@ -26,6 +35,10 @@ var cars:=[]
 var approach_lamps:MeshInstance3D
 var papi:=[]
 var obstacles:={}
+var strip_material:=ShaderMaterial.new()
+var tiles:=[]
+var tile_center:=999
+var previous_shift:=-1.
 var noise_texture:=NoiseTexture2D.new()
 var field:MeshInstance3D
 var plane_light:=SpotLight3D.new()
@@ -43,6 +56,8 @@ func setup():
     noise_texture.noise=noise
     noise_texture.seamless=true
     noise_texture.generate_mipmaps=true
+    relief.shader=preload("res://relief.gdshader")
+    relief.set_shader_parameter("grain",noise_texture)
     sky_mat.shader=preload("res://bay.gdshader")
     sky_mat.set_shader_parameter("puffs",noise_texture)
     water.shader=preload("res://water.gdshader")
@@ -81,6 +96,43 @@ func setup():
     plane_light.spot_angle=19.
     plane_light.spot_attenuation=.33
     plane_light.light_energy=6.
+    top_clouds.shader=preload("res://cloudtops.gdshader")
+    top_clouds.set_shader_parameter("puffs",noise_texture)
+    var cloud_mesh:=PlaneMesh.new()
+    cloud_mesh.size=Vector2(41000.,41000.)
+    layer.mesh=cloud_mesh
+    layer.material_override=top_clouds
+    layer.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    layer.visible=false
+    add_child(layer)
+    for side in [-1.,1.]:
+        var flood:=SpotLight3D.new()
+        add_child(flood)
+        flood.position=Vector3(-352.4,19.7,23.*side)
+        flood.rotation=Basis.looking_at(Vector3(41.,-18.,-24.*side).normalized(),Vector3.UP).get_euler()
+        flood.spot_angle=36.
+        flood.spot_angle_attenuation=1.13
+        flood.spot_range=79.
+        flood.spot_attenuation=.74
+        flood.light_color=Color("ffdfb2")
+        flood.light_energy=1.63
+        flood.visible=false
+        apron_spots.append(flood)
+    strip_material.shader=preload("res://corridor.gdshader")
+    strip_material.set_shader_parameter("grain",noise_texture)
+    var surface:=PlaneMesh.new()
+    surface.size=Vector2(60000.,8192.)
+    surface.subdivide_width=239
+    surface.subdivide_depth=39
+    for i in 9:
+        var tile:=MeshInstance3D.new()
+        tile.mesh=surface
+        tile.material_override=strip_material
+        tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        tile.extra_cull_margin=180.
+        tile.visible=false
+        tiles.append(tile)
+        add_child(tile)
     coast()
     airport()
     town()
@@ -112,7 +164,7 @@ func elevation(x:float,z:float)->float:
 
 func coast():
     var ocean:=Geo.new()
-    sheet(ocean,0,0,108000,108000,-5.1,Color.WHITE)
+    sheet(ocean,0,0,216000,216000,-5.1,Color.WHITE)
     ocean.finish(self,false,false,water)
     var g:=Geo.new()
     var previous:=[]
@@ -143,7 +195,7 @@ func coast():
         normals[p]=normals.get(p,Vector3.ZERO)+g.normals[i]
     for i in g.verts.size():
         g.normals[i]=normals[g.verts[i]].normalized()
-    g.finish(self,true,false)
+    g.finish(self,true,false,relief)
     var park:=Geo.new()
     sheet(park,-50,0,1220,4570,-.11,Color("748855"))
     for i in 128:
@@ -207,7 +259,7 @@ func airport():
         papi.append(bulb.finish(self,false,false))
     lights.lamp_boxes=true
     approach_lamps=lights.finish(self,false,false,light_shader)
-    ground.finish(self,true,false)
+    ground.finish(self,true,false,asphalt)
     marks.finish(self,true,false)
     terminal(islands)
     apron_details(islands)
@@ -238,12 +290,40 @@ func apron_details(g):
 func terminal(g):
     var windows:=Geo.new()
     windows.box(Vector3(-413,10,0),Vector3(80,20,1600),GLASS)
+    var trim:=Geo.new()
+    var glow:=Geo.new()
     for j in range(-8,9):
         var z:=j*91.
-        g.box(Vector3(-410,20,z),Vector3(118,2,90),HANGAR)
+        # Arched concourse roof, steel ribs and two storeys of curtain wall.
+        for i in 12:
+            var a:=Vector3(-411,20.+sin(PI*i/12.)*5.7,z-45.5+i*91./12.)
+            var b:=Vector3(-411,20.+sin(PI*(i+1)/12.)*5.7,z-45.5+(i+1)*91./12.)
+            var width:=Vector3.RIGHT*59.
+            g.quad(a-width,b-width,b+width,a+width,Color("c0cdd2") if i%2 else Color("dae0df"),Vector3.UP)
+            g.beam(a+width,b+width,.7,.7,WHITE_METAL)
+            trim.beam(a+width-Vector3.UP*1.3,b+width-Vector3.UP*1.3,.16,.16,GLASS)
+            if i%3==0:
+                trim.beam(a+width-Vector3.UP*1.3,a+width,.18,.18,GLASS)
+            windows.quad(a+Vector3.RIGHT*38,b+Vector3.RIGHT*38,Vector3(-373,19,b.z),Vector3(-373,19,a.z),GLASS,Vector3.RIGHT)
+        for x in [-369.,-357.]:
+            for dz in [-38.,24.]:
+                var mid:=Vector3(x,12,z+dz)
+                g.beam(Vector3(x,0,z+dz),mid,.86,.86,HANGAR)
+                for side in [-1.,1.]:
+                    g.beam(mid,Vector3(x+3,22,z+dz+side*10),.55,.55,WHITE_METAL)
+        for y in [3.4,9.5,15.6,19.2]:
+            trim.box(Vector3(-372.9,y,z),Vector3(.8,.4,90.8),WHITE_METAL)
+        for i in 21:
+            trim.box(Vector3(-372.86,10,z-45.+i*4.5),Vector3(.38,20,.21),HANGAR)
+        glow.box(Vector3(-351.8,19.3,z),Vector3(.23,.22,88.),Color("fff0c0"))
+        glow.box(Vector3(-372.4,9.13,z),Vector3(.19,.15,89.9),Color("fbd095"))
         g.box(Vector3(-380,10,z+38),Vector3(58,20,5),HANGAR)
-        g.box(Vector3(-358,5.5,z+12),Vector3(38,3.6,5),HANGAR)
-        g.box(Vector3(-341,4.8,z+12),Vector3(7,7,6),GLASS)
+        if j!=0:
+            g.box(Vector3(-358,5.5,z+12),Vector3(38,3.6,5),HANGAR)
+            g.box(Vector3(-341,4.8,z+12),Vector3(7,7,6),GLASS)
+            windows.box(Vector3(-357,5.6,z+12),Vector3(32,2.1,5.1),GLASS)
+            for rib in 11:
+                trim.box(Vector3(-373+rib*3.,5.6,z+12),Vector3(.19,3.6,5.2),HANGAR)
         g.box(Vector3(-387,26,z),Vector3(12,10,26),GLASS)
         for n in 3:
             g.box(Vector3(-280,1.1,z+29+n*4),Vector3(6,2.2,2.5),Color("edc05b"))
@@ -251,10 +331,16 @@ func terminal(g):
             var jet:=Jet.new()
             add_child(jet)
             jet.build(posmod(j,8),abs(j),false)
+            parked.append(jet)
             jet.position=Vector3(-333+jet.body_length*.5,jet.wheel_height,z)
             jet.rotation.y=PI*.5
-            for v in [Vector3(-.324,0,0),Vector3(.073,0,.087),Vector3(.073,0,-.087)]:
-                g.box(jet.position+v*jet.body_length-Vector3.UP*jet.wheel_height*.57,Vector3(1.65,jet.wheel_height*.86,1.2),Color("303739"))
+            for v in [Vector3(-.354,0,0),Vector3(.073,0,.087),Vector3(.073,0,-.087)]:
+                var hub:Vector3=jet.position+v*jet.body_length
+                var ht:=.397 if v.x<0 else .589
+                var foot:=Vector3(hub.x,ht,hub.z)
+                g.beam(hub,foot,.32,.32,HANGAR)
+                for side in [-1.,1.]:
+                    g.oval(foot+Vector3.BACK*side*.29,Vector3(ht,ht,.266),Color("1e232a"),8,4)
     for sign_z in [-1,1]:
         for n in 4:
             var p:=Vector3(-370,0,(871+n*109)*sign_z)
@@ -273,6 +359,8 @@ func terminal(g):
     windows.box(tower+Vector3.UP*62,Vector3(22,19,21),GLASS)
     g.box(tower+Vector3.UP*79,Vector3(.54,17,.54),Color("e35d4e"))
     windows.finish(self,true,true,walls)
+    trim.finish(self,true,false)
+    glow.finish(self,false,false)
 
 func town():
     var city:=Geo.new()
@@ -327,12 +415,18 @@ func town():
         mesh.surface_set_material(0,material)
         cars.append(Geo.instances(self,mesh,transforms))
     var trees:=Geo.new()
-    for j in 5:
+    trees.box(Vector3(0,1.71,0),Vector3(.48,4,.48),Color("554539"))
+    for j in 7:
         var density:=Color("345633").lightened(j*.018)
-        var ang:=TAU*j/5.
-        var a:=Vector3(3*cos(ang),1.6,3*sin(ang))
-        var b:=Vector3(3*cos(ang+TAU/5),1.6,3*sin(ang+TAU/5))
-        trees.quad(a,Vector3.UP*10,b,b,density)
+        var ang:=TAU*j/7.
+        for level in 3:
+            var height:=3.+level*2.03
+            var w:=3.88-level*.79
+            var a:=Vector3(w*cos(ang),height,w*sin(ang))
+            var b:=Vector3(w*cos(ang+TAU/7.),height,w*sin(ang+TAU/7.))
+            var tip:=Vector3(.55,height+4.6,.32)
+            var lower:=Vector3(0,height-1.25,0)
+            trees.quad(a,tip,b,lower,density.lightened(.036*level),(a+b-Vector3.UP*height).normalized())
     var tree_mesh=trees.arrays()
     var mat:=StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo=true
@@ -347,6 +441,11 @@ func town():
 
 func collision(p:Vector3)->bool:
     if p.y>2000: return false
+    if tile_center!=999:
+        var z:=p.z-previous_shift
+        var band:=smoothstep(6600.,12200.,minf(-z,previous_range+z))
+        var wave:float=(sin(p.x*.00026)+cos(z*.0004))*21.+cos(p.x*.000533+z*.000821)*9.
+        if p.y<maxf(-5.1,-48.+(74.+wave)*band): return true
     var k:=Vector2i(roundi(p.x/133.),roundi(p.z/133.))
     if obstacles.has(k):
         var b:Vector3=obstacles[k]
@@ -355,7 +454,23 @@ func collision(p:Vector3)->bool:
     if absf(p.x+192)<13 and absf(p.z-612)<13 and p.y<75: return true
     return p.y<elevation(p.x,p.z)
 
+func update_tiles(s):
+    # Keep only the nearby grid in the frame. Reuse all buffers across rebases.
+    var index:int=roundi((s.trip.shift-s.pos.z)/8192.) if s.trip.active else 999
+    if tile_center==index and previous_shift==s.trip.shift and s.trip.metres==previous_range: return
+    tile_center=index
+    previous_shift=s.trip.shift
+    previous_range=s.trip.metres
+    strip_material.set_shader_parameter("shift",s.trip.shift)
+    strip_material.set_shader_parameter("distance_m",s.trip.metres)
+    for j in tiles.size():
+        var center:float=(tile_center+j-4)*8192.
+        tiles[j].position.z=s.trip.shift-center
+        tiles[j].visible=s.trip.active and center>2000. and center<s.trip.metres-2000.
+
+var previous_range:=-1.
 func tick(s,dt:float):
+    update_tiles(s)
     var step:=floori(clock*12.)
     clock+=dt
     if last_weather!=s.weather or step!=floori(clock*12.) or dt==0:
@@ -387,19 +502,42 @@ func lighting(s):
     var dir:=Vector3(.807*cos(a),y,-.59*cos(a)+.115*sin(a)).normalized()
     day=smoothstep(-.184,.234,y)
     var dusk:float=smoothstep(-.137,.112,y)*(1.-smoothstep(.135,.583,y))
-    var cover:float=[.27,.62,.78,1.,.86,.861][s.weather]
+    var cover:float=[.17,.565,.78,1.,.86,.861][s.weather]
     storm=[0.,.08,.48,.806,.41,.25][s.weather]
     flash=0.
     if s.weather==3:
         var f:=fposmod(clock,12.8)
         flash=maxf(0.,.84-absf(f-1.74)*10.)+maxf(0.,.44-absf(f-1.98)*6.)
-    var horizon:=Color("162b48").lerp(Color("c4e3fa"),day).lerp(Color("ffb772"),dusk*.85)
-    var zenith:=Color("030a1b").lerp(Color("2563a2"),day).lerp(Color("3e608e"),dusk)
+    var horizon:=Color("162b48").lerp(Color("c4e3fa"),day).lerp(Color("ffad74"),dusk*.85)
+    var zenith:=Color("030a1b").lerp(Color("185691"),day).lerp(Color("28518a"),dusk)
     zenith=zenith.lerp(Color("344b5e"),storm*day)
     horizon=horizon.lerp(Color("7690a3"),storm*day)
     var shine:=Color("fff0cf").lerp(Color("ff9757"),dusk).darkened(clampf(1.-day+.66*storm,0,1))
     for pair in [["zenith",zenith],["horizon",horizon],["sun_color",shine],["sun_direction",dir],["coverage",cover],["daylight",day],["dusk",dusk],["storm",storm],["travel",clock*.00104],["flash",flash]]:
         sky_mat.set_shader_parameter(pair[0],pair[1])
+    sky_mat.set_shader_parameter("observer",s.pos-Vector3.BACK*s.trip.shift)
+    var cloud_alt:float=1280.-storm*439.+(340.+360.*cover)*.5
+    layer.visible=s.pos.y>cloud_alt+6.
+    if layer.visible:
+        layer.position=Vector3(s.pos.x,cloud_alt,s.pos.z)
+        for pair in [["coverage",cover],["daylight",day],["dusk",dusk],["storm",storm],["travel",clock*.00104],["shift",s.trip.shift],["sun_direction",dir]]:
+            top_clouds.set_shader_parameter(pair[0],pair[1])
+    for flood in apron_spots:
+        flood.visible=day<.96 and s.pos.distance_squared_to(Vector3(-309,4,0))<460.*460.
+        if flood.visible: flood.light_energy=(1.-day)*1.96
+    asphalt.set_shader_parameter("night",1.-day)
+    strip_material.set_shader_parameter("night",1.-day)
+    strip_material.set_shader_parameter("snow",float(s.weather==5))
+    for material in [asphalt,walls]:
+        material.set_shader_parameter("haze",horizon)
+        material.set_shader_parameter("blue",zenith)
+    if is_instance_valid(hero):
+        hero.finish_light(zenith,horizon,dir,shine,day,s.weather in [2,3])
+    if last_weather!=s.weather or floori(clock*2.)!=last_shade or absf(last_day-day)>.04:
+        last_shade=floori(clock*2.)
+        last_day=day
+        for jet in parked+traffic:
+            jet.finish_light(zenith,horizon,dir,shine,day,s.weather in [2,3])
     water.set_shader_parameter("sun_direction",dir)
     water.set_shader_parameter("tint",horizon)
     water.set_shader_parameter("glint",shine)
@@ -410,9 +548,10 @@ func lighting(s):
         asphalt.set_shader_parameter("wet",1. if s.weather in [2,3] else 0.)
         asphalt.set_shader_parameter("snow",float(s.weather==5))
         grass.set_shader_parameter("snow",float(s.weather==5))
+        relief.set_shader_parameter("snow",float(s.weather==5))
         last_weather=s.weather
     env.ambient_light_color=Color("88a6df").lerp(Color("c6ddff"),day)
-    env.ambient_light_energy=.19+.309*day+flash
+    env.ambient_light_energy=.23+.37*day+flash
     light_shader.set_shader_parameter("night",1.-day)
     env.fog_light_color=horizon
     env.fog_light_energy=.55+.29*day

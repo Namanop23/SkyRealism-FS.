@@ -1,12 +1,13 @@
 extends Control
 const Flight=preload("res://flight.gd")
 const Jet=preload("res://jet.gd")
+const Trip=preload("res://journey.gd")
 const INK=Color("081521")
 const BASE=Color("0c2032")
 const MIST=Color("b2c8d7")
 const WHITE=Color("f2f8fc")
-const LIME=Color("cefc72")
-const AQUA=Color("70e1e4")
+const LIME=Color("8ef2c6")
+const AQUA=Color("96d4f0")
 const AMBER=Color("ffb868")
 const RED=Color("ff755d")
 const GREY=Color("24394b")
@@ -103,8 +104,7 @@ func _draw():
     if not root.in_flight: desk()
     else:
         precipitation()
-        if s.camera==1: cockpit()
-        elif s.camera in [2,3]: window_frame()
+        if s.camera in [2,3]: window_frame()
         if root.show_hud: hud()
         elif root.screen=="": button("hud","HUD",pad,18,75,44)
     if root.screen not in ["desk",""]:
@@ -125,9 +125,14 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("F S    /    0 2",x+250,55+y,14,AQUA,151)
-    label("M E R I D I A N    B A Y",x,140+y,18,LIME,399,0,true)
-    label("Flight deck",x-3,193+y,54,WHITE,421,0,true)
+    label("H O R I Z O N",x+250,55+y,15,AQUA,151,true)
+    var gate:bool=root.mode==3
+    label(("E W R     /     "+Trip.CODES[root.route]) if gate else "M E R I D I A N    B A Y",x,133+y,17,LIME,399,0,true)
+    var right:=w-pad-313.
+    button("route",("EWR   →   "+Trip.CODES[root.route]+"     •     Change route") if gate else "Gate to gate    →    EWR to "+Trip.CODES[root.route],right,98+y,313,52,gate,17)
+    if gate: button("quick","Quick flight",right,30+y,164,49,false,16)
+    else: button("quality",["Balanced","High detail","Battery saver"][root.fps_mode],right,30+y,164,49,false,16)
+    label("Departure" if gate else "Flight deck",x-3,190+y,52,WHITE,421,0,true)
     selector("prev","next","AIRCRAFT    /    %02d  OF  08"%(root.airframe+1),Jet.FLEET[root.airframe][0],x,246+y,cw)
     selector("paint-","paint+","AIRLINE",root.plane.scheme,x,336+y,cw)
     var choices:=[["mode","START",Flight.STARTS[root.mode],177.],["wx","WEATHER",Flight.WEATHERS[root.weather],115.],["time","TIME",root.TIMES[root.hour],103.]]
@@ -139,11 +144,11 @@ func desk():
         label(row[1],px+12,452+y,13,MIST,ww-24,0,true)
         label(row[2],px+12,481+y,19,WHITE,ww-22,0,true)
         px+=ww+5.
-    var desc:String=["Runway 36   /   Ready for departure","Runway 36   /   Auto land engaged","Over the coast   /   Autopilot engaged"][root.mode]
+    var desc:String=["Runway 36   /   Ready for departure","Runway 36   /   Auto land engaged","Over the coast   /   Autopilot engaged","Newark    →    "+Trip.NAMES[root.route]+"    •    %.1f km"%(Trip.distance_to(root.route)/1000.)][root.mode]
     label(desc,x+2,537+y,17,MIST,cw)
     hit("start",x,566+y,cw,70)
     box(x,566+y,cw,70,LIME,13)
-    label("Start flight",x+24,601+y,25,INK,260,0,true)
+    label("Start at gate" if gate else "Start flight",x+24,601+y,25,INK,260,0,true)
     arrow(Vector2(x+cw-34,601+y),1.,INK,1.21)
     hit("help",x-5,650+y,196,57)
     label("How to fly",x+2,675+y,18,WHITE,174,0,true)
@@ -170,31 +175,45 @@ func selector(pk:String,nk:String,tag:String,value:String,x:float,y:float,bw:flo
         arrow(p,sign_x)
 
 func precipitation():
-    if s.weather not in [2,3,5]: return
+    if s.weather not in [2,3,5] or s.camera in [6,8]: return
     var flakes:bool=s.weather==5
     var t:float=s.time
     for n in (197 if s.weather==3 else 117):
         var d:float=.4+fmod(n*.674,1.)
         var y:=fposmod(n*173.47+t*d*(103. if flakes else 927.),h+39.)-26.
         var x:=fposmod(n*371.6-t*(53. if flakes else 263.)+cos(n*38.+t)*9.,w)
+        if s.camera==1 and (y<.117*h or y>.455*h or absf(x-mid)>265.+y*.37): continue
         if flakes: draw_circle(Vector2(x,y),1.95*d,Color(1.,1.,1.,.42))
         else: line(Vector2(x,y),Vector2(x-5*d,y+23*d),Color(.81,.93,1.,.256),1.24)
     if s.camera==1 and not flakes:
-        var pivot:=Vector2(mid-281,h-300)
-        var ang:float=-1.2+.883*sin(t*4.87) if s.wipers else -.17
+        var pivot:=Vector2(mid-281,h*.511)
+        var ang:float=-.484+.448*sin(t*4.87) if s.wipers else -.049
         var b:=Vector2.from_angle(ang)
         for n in 61:
-            var p:=Vector2(mid-410+fmod(n*137.9,811.),fposmod(n*79.14+t*17,h-304))
+            var p:=Vector2(mid-319+fmod(n*137.9,638.),.153*h+fposmod(n*79.14+t*17,h*.337))
             if s.wipers and p.distance_to(pivot)<440 and p.x>mid-423: continue
             draw_circle(p,2.55,Color("96b7cb88"))
             draw_arc(p,2.15,-PI*.93,-PI*.22,7,WHITE,1.,true)
         line(pivot,pivot+b*247.,Color("182838"),5.)
-        line(pivot+b*112.,pivot+b*440.,INK,6.)
+        line(pivot+b*112.,pivot+b*374.,INK,6.)
         draw_circle(pivot+b*245,6.,MIST)
     if root.world.flash>0: draw_rect(Rect2(0,0,w,h),Color(.87,.92,1.,.48*root.world.flash))
 
 func moving_map():
     var p:=Vector2(pad+103,h-438)
+    if s.trip.active:
+        var fraction:=clampf(1.-s.trip.remaining(s)/s.trip.metres,0.,1.)
+        var coords:Vector2=s.trip.location(s)
+        box(p.x-105,p.y-117,210,232,Color("051420ef"),16,Color("82b8d866"))
+        centre("EWR   →   "+Trip.CODES[s.trip.route],p.x,p.y-92,17,AQUA)
+        line(p+Vector2(-77,-43),p+Vector2(77,-43),GREY,4.)
+        line(p+Vector2(-77,-43),p+Vector2(-77+154*fraction,-43),LIME,4.)
+        draw_circle(p+Vector2(-77+154*fraction,-43),6.,WHITE)
+        centre("%.2f km left"%(maxf(0.,s.trip.remaining(s))/1000.),p.x,p.y-6,18,LIME)
+        centre("%.4f° N   %.4f° W"%[coords.x,-coords.y],p.x,p.y+23,14,WHITE)
+        centre("Fuel   %.0f kg"%s.trip.fuel,p.x,p.y+53,15,MIST)
+        centre("Mass   %.1f t"%(s.mass/1000.),p.x,p.y+82,15,MIST)
+        return
     var pos:=Vector2(s.pos.x,s.pos.z)
     var scale_f:=84./maxf(6400.,pos.length()+1100.)
     box(p.x-105,p.y-117,210,232,Color("051420e9"),16,Color("82b8d866"))
@@ -230,97 +249,6 @@ func window_frame():
             var p:=Vector2(0 if sign_x==-1 else w,h*.5)
             draw_arc(p-Vector2(sign_x*430,0),506.-n,(-.83 if sign_x==1 else PI-.83),(.83 if sign_x==1 else PI+.83),64,c,26.,true)
 
-func cockpit():
-    var y:=h-324.
-    var steel:=Color("414e5e")
-    var edge:=Color("18232e")
-    for d in [-1,1]:
-        var x:float=mid+d*.356*w
-        poly([Vector2(x-d*128,0),Vector2(x-d*72,0),Vector2(x+d*70,y+65),Vector2(x+d*19,y+65)],edge)
-        poly([Vector2(x-d*125,0),Vector2(x-d*109,0),Vector2(x+d*31,y+65),Vector2(x+d*18,y+65)],steel)
-        var end:float=mid+d*w*.5
-        poly([Vector2(end,y-29),Vector2(x+d*16,y+18),Vector2(x,y+68),Vector2(end,h)],edge)
-    poly([Vector2(0,y+64),Vector2(mid-429,y+6),Vector2(mid+429,y+6),Vector2(w,y+64),Vector2(w,h),Vector2(0,h)],Color("192330"))
-    box(mid-431,y+5,862,320,Color("293746"),35)
-    box(mid-464,y,928,65,Color("0c151f"),22,Color("526476"))
-    var settings:=[["SPD","%03d"%s.spd_sel],["HDG","%03d"%s.hdg_sel],["ALT","%05d"%s.alt_sel],["V/S","%+04d"%roundi(s.vz*196.85)]]
-    for i in 4:
-        var x:=mid-301.+i*155.
-        box(x,y+10,113,44,Color("182332"),4)
-        label(settings[i][0],x+6,y+22,11,MIST)
-        label(settings[i][1],x+7,y+37,19,AMBER,94,2,true)
-        draw_circle(Vector2(x+132,y+33),14,steel)
-        draw_circle(Vector2(x+132,y+32),9,Color("8291a1"))
-        line(Vector2(x+132,y+32),Vector2(x+137,y+25),WHITE,2)
-    for i in [-1,1]:
-        var x:float=mid+i*384
-        for j in 4:
-            draw_circle(Vector2(x-36+j*24,y+36),9,steel)
-            line(Vector2(x-36+j*24,y+36),Vector2(x-39+j*24,y+29),WHITE,1.4)
-        centre("LIGHTS" if i==-1 else "RADIO",x,y+16,11,MIST)
-    for i in 3:
-        var x:=mid-303.+i*207
-        box(x-5,y+74,200,163,Color("0e1721"),8,Color("657488"))
-        box(x+2,y+82,186,145,Color("030a10"),3)
-        for j in 6:
-            draw_circle(Vector2(x-1,y+95+19*j),1.45,MIST)
-        if i==0:
-            var p:=Vector2(x+95,y+155)
-            var r:=62.
-            draw_circle(p,r,Color("2377ac"))
-            var angle:float=s.bank
-            var off:=asin(clampf(s.pitch*2.32,-.91,.91))
-            var arc:=PackedVector2Array()
-            for j in 33: arc.append(p+Vector2.from_angle(angle+off+(PI-2.*off)*j/32.)*r)
-            draw_colored_polygon(arc,Color("9a5433"))
-            line(arc[0],arc[32],WHITE,1.8)
-            for j in range(-3,4):
-                var mark:=Vector2(0,sin(off)*r+j*11.).rotated(angle)
-                var dx:=Vector2(14 if j%2==0 else 7,0).rotated(angle)
-                if mark.length()<53: line(p+mark-dx,p+mark+dx,WHITE,1.27)
-            for d in [-1,1]:
-                line(p+Vector2(9*d,0),p+Vector2(d*36,0),LIME,3.)
-                line(p+Vector2(9*d,0),p+Vector2(d*9,7),LIME,3.)
-                box(x+(5 if d<0 else 144),y+104,40,106,Color("233547ea"),2)
-                for j in 5:
-                    var reading:float=s.speed*1.94384+j*10.-20. if d<0 else s.agl()*3.281+j*100.-200.
-                    if reading>=0:
-                        centre(roundi(reading),p.x+d*69,p.y+42-j*21,14 if j==2 else 10,LIME if j==2 else WHITE,38.,j==2)
-            centre("ILS" if s.ils else ("AP 1" if s.ap else "MAN"),p.x,y+93,12,LIME)
-        if i==1:
-            var p:=Vector2(x+95,y+175)
-            for n in [39,70,88]:
-                draw_arc(p,n,PI*1.05,PI*1.95,45,Color("4d7479"),1.2,true)
-            for j in range(-6,7):
-                var unit:=Vector2.from_angle(-PI*.5+j*.195)
-                line(p+unit*81.,p+unit*88.,WHITE,1.4)
-            line(p,p+Vector2(0,-78),Color("52737b"),1.)
-            var aim:float=wrapf(s.course_to_strip()-s.hdg,-PI,PI)
-            var end:=p+Vector2(sin(aim),-cos(aim))*clampf(s.distance_nm()*16.,15.,64.)
-            end.y=minf(y+215,end.y)
-            line(p,end,Color("e48cff"),2.)
-            draw_circle(end,3.,LIME)
-            poly([p+Vector2(0,-10),p+Vector2(-5,6),p,p+Vector2(5,6)],WHITE)
-            centre("%03d"%roundi(fposmod(rad_to_deg(s.hdg),360.)),p.x,y+103,16,LIME)
-            centre("RW36     %.1f NM"%s.distance_nm(),p.x,y+215,14,AQUA)
-        if i==2:
-            for j in 2:
-                var p:=Vector2(x+52+85*j,y+139)
-                draw_arc(p,27,-PI*.98,.043,32,GREY,4.,true)
-                draw_arc(p,27,-PI*.98,-PI*.98+PI*float(s.power),32,LIME,4.,true)
-                centre("%02.1f"%(s.power*100.),p.x,p.y,16,LIME)
-                centre("N1  •  %d"%(j+1),p.x,p.y-40,11,MIST)
-            label("GEAR",x+15,y+170,13,MIST)
-            label("DOWN" if s.gear else "UP",x+93,y+170,14,LIME)
-            label("FLAPS",x+15,y+190,13,MIST)
-            label(["0","1","2","FULL"][s.flap],x+93,y+190,14,LIME)
-            centre("SPEED BRAKE" if s.spoilers else ("ENG NORMAL" if s.running else "ENG OFF"),x+96,y+214,12,AMBER if s.spoilers else LIME)
-    for j in [-1,1]:
-        var px:float=mid+j*355
-        for n in 4:
-            box(px-15,y+92+n*33,30,18,edge,3,steel)
-            line(Vector2(px-7,y+101+n*33),Vector2(px+7,y+101+n*33),AMBER if n==0 else MIST,1.6)
-
 func hud():
     var speed:float=s.speed*1.943844
     var hdg:=roundi(fposmod(rad_to_deg(s.hdg),360.))%360
@@ -346,7 +274,18 @@ func hud():
         label(text,mid-wide*.5+159,110,17,WHITE,wide-174)
     button("map","MAP",pad,83,74,44,root.map_visible,16)
     button("systems","SYS",pad+81,83,74,44,false,16)
+    if s.camera in [1,8]:
+        button("console","Windshield" if s.camera==8 else "Console",pad+163,83,116,44,false,16)
+    if s.trip.active:
+        var task:String=s.trip.title(s)
+        var ready:bool=s.trip.phase in [Trip.COLD,Trip.POWER,Trip.READY,Trip.RELEASE,Trip.LINEUP,Trip.FLY,Trip.SHUTDOWN]
+        var bw:=193.
+        button("journey",task,w-pad-bw,83,bw,50,ready,18)
+        label("EWR  /  "+Trip.CODES[s.trip.route]+"       %d%%"%roundi(100.*clampf(1.-s.trip.remaining(s)/s.trip.metres,0.,1.)),w-pad-bw,156,16,WHITE,bw,2,true)
     if root.map_visible: moving_map()
+    if s.camera==8:
+        centre("Drag knobs up or down to adjust    •    Drag a thrust lever to change power",mid,h-32,16,WHITE,720,true)
+        return
     if s.camera==0:
         var p:=Vector2(mid,h*.345)
         for d in [-1,1]:
@@ -406,7 +345,7 @@ func clock_text():
 func popover(page:String):
     var x:=w-pad-420
     var y:=88.
-    var bh:=464 if page in ["ap","systems"] else 334
+    var bh:=464 if page in ["ap","systems","cam"] else 334
     box(x,y,420,bh,Color("071522f8"),16,GREY)
     label({"cam":"Camera","ap":"Autopilot","atc":"Bay radio","systems":"Systems"}[page],x+20,y+36,24,WHITE,251,0,true)
     button("back","Close",x+308,y+12,96,46)
@@ -433,9 +372,9 @@ func popover(page:String):
             button(row[0]+"+","+",x+339,yy,60,52,false,26)
         centre("Auto land uses the runway 36 approach.",x+210,y+429,16,AQUA,385.)
     elif page=="cam":
-        for i in 6:
+        for i in Flight.VIEWS.size():
             button("view"+str(i),Flight.VIEWS[i],x+16+(i%2)*197,y+78+floori(i/2.)*62.,189,54,s.camera==i)
-        button("hud","Hide controls",x+16,y+264,386,50)
+        button("hud","Hide controls",x+16,y+396,386,50)
     elif page=="atc":
         var choices:=[["clear","Takeoff" if s.ground else "Landing"],["wx","Weather"],["traffic","Traffic"],["ack","Read back"],["around","Go around"],["say","Say again"]]
         for i in 6:
@@ -457,7 +396,8 @@ func sheet(page:String):
         var opts:=[["sound","Sound",not root.radio.muted],["guides","Hints",root.help],["tilt","Tilt control",root.tilt],["help","How to fly",false],["credits","Credits",false],["conditions","Weather & time",false]]
         for i in 6:
             button(opts[i][0],opts[i][1],x+31+(i%3)*238,y+222+floori(i/3.)*70,228,60,opts[i][2])
-        label("Hold the phone at a comfortable angle as you resume to calibrate tilt.",x+32,y+399,17,MIST,700)
+        button("quality","Graphics    /    "+["Balanced","High detail","Battery saver"][root.fps_mode],x+31,y+366,327,60,false,17)
+        label("Resume at a comfortable angle to set tilt.",x+377,y+397,16,MIST,325)
         button("menu","Flight deck",x+31,y+450,347,64)
         button("start","Restart flight",x+390,y+450,347,64)
     elif page=="failed":
@@ -482,13 +422,13 @@ func sheet(page:String):
             ["04   AUTOPILOT","Select AP and Hold targets. Move the stick to take manual control."],
             ["05   LANDING","Start on Final approach to watch auto land. Take over when ready."],
             ["06   ROLLOUT","Touch down gently with gear down. Use BRAKE and REV to stop."],
-            ["07   EXTRAS","ATC opens the radio. Tap the weather or camera name to change it."]]
+            ["07   GATE FLIGHTS","Tap the green gate action to advance. Choose Fly route or fly manually."]]
         for i in 7:
             label(lines[i][0],x+32,y+128+i*57,14,AQUA,666,0,true)
             label(lines[i][1],x+32,y+152+i*57,19,WHITE,700)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Bay   /   0.2","Original 3D models and fictional airport. For entertainment only."],
+            ["SkyRealism Horizon   /   Preview","Original models and simulated airfields. For entertainment only."],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
@@ -518,6 +458,12 @@ func press(id:int,p:Vector2):
             if k in ["power","stick","left","right"]: drag(id,p)
             queue_redraw()
             return
+    if root.in_flight and root.screen=="" and root.s.camera in [1,8] and root.deck:
+        var key:String=root.deck.pick(p)
+        if key!="":
+            held[id]="deck/"+key
+            startpos[id]=p
+            return
     if root.in_flight and root.screen=="" and root.s.camera==4:
         held[id]="orbit"
         startpos[id]=p
@@ -525,6 +471,22 @@ func press(id:int,p:Vector2):
 func drag(id:int,p:Vector2):
     if not held.has(id): return
     var sim=root.s
+    var key:String=held[id]
+    if key.begins_with("deck/"):
+        var action=key.substr(5).trim_suffix("*")
+        var dy:float=startpos[id].y-p.y
+        if action in ["s","h","a"] and absf(dy)>13.:
+            root.act(action+("+" if dy>0. else "-"))
+            startpos[id]=p
+            held[id]="deck/"+action+"*"
+        if action.begins_with("throttle") and not sim.trip.locked():
+            sim.trip.manual(sim)
+            sim.gas=clampf(sim.gas+dy/151.,0.,1.)
+            if sim.gas>.12: sim.reverse=false
+            startpos[id]=p
+        return
+    if sim.trip.locked() and key in ["power","left","right","stick"]: return
+    if sim.trip.assisted and key in ["power","stick","right","left"]: sim.trip.manual(sim)
     match held[id]:
         "stick":
             var input:=((p-stick)/74.).limit_length(1.)
@@ -544,6 +506,12 @@ func release(id:int,p:Vector2):
     var key:String=held[id]
     held.erase(id)
     startpos.erase(id)
+    if key.begins_with("deck/"):
+        var action:=key.substr(5)
+        if action.ends_with("*") or action.begins_with("throttle"): return
+        if root.deck.pick(p)==action:
+            root.act(action+"+" if action in ["s","h","a"] else action)
+        return
     match key:
         "stick": root.s.stick=Vector2.ZERO
         "left","right": root.s.yaw=0.

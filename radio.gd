@@ -1,5 +1,12 @@
 extends Node
 const LINES={
+ "cargo_end":"Ground crew standing by to unload freight.",
+ "cargo_start":"Ramp to flight deck. Loading freight now.",
+ "goodbye":"We have arrived at the gate. Thank you for flying with us.",
+ "taxi":"Coastal two three, taxi via Alpha. Hold short of runway three six.",
+ "ground":"Coastal two three, ground. Cleared to push. Stand by for disconnect.",
+ "secure":"Cabin crew, prepare for departure.",
+ "welcome":"Welcome aboard. Please stow your bags and take your seat.",
  "delivery": "Coastal two three, Bay Tower. Runway three six is yours. Cleared for takeoff.",
  "wait": "Coastal two three, hold position. Traffic crossing the far end. I'll call you back.",
  "climbing": "Coastal two three, radar contact. Good climb. Contact Bay Departure. Good day.",
@@ -64,6 +71,7 @@ var stamp:=0.
 var previous:="contact"
 var muted:=false
 var enabled:=true
+var last_mix:=-1.
 
 func player():
     var obj:=AudioStreamPlayer.new()
@@ -132,6 +140,9 @@ func launch(engine:String):
 
 func request(s,key:String):
     if not enabled: enabled=true
+    if s.trip.active and s.trip.locked() and key=="clear":
+        s.tell("Use the highlighted gate action to continue")
+        return
     pending.clear()
     match key:
         "clear":
@@ -160,9 +171,9 @@ func play_warning(key:String):
     callout.stream=samples[key]
     callout.play()
 
-func tick(s):
+func mix_output(s):
     var v:float=s.speed/137.
-    var outside:bool=s.camera not in [1,2,3]
+    var outside:bool=s.camera not in [1,2,3,6,8]
     var power:float=maxf(s.power,.86 if s.reverse else 0.)
     var quiet:=radio.playing or callout.playing
     var db:float=-12. if quiet else 0.
@@ -182,6 +193,12 @@ func tick(s):
     ground.volume_db=db-37.+24.*minf(1.,v*2.) if s.ground and s.speed>2 else -70.
     ground.pitch_scale=clampf(.42+v,.5,1.7)
     radio.volume_db=-15. if callout.playing else -1.
+
+func tick(s):
+    # Dispatch flight events every tick and update gains at 30 Hz.
+    if s.time<last_mix or s.time-last_mix>=.032:
+        mix_output(s)
+        last_mix=s.time
     for key in s.actions:
         if key.begins_with("alt"): play_warning(key)
         elif enabled: pending.append(key)
@@ -215,6 +232,8 @@ func tick(s):
         var other:=key.begins_with("jet")
         speaker="COASTAL 23" if pilot else ("TRAFFIC" if other else ("BAY DEPARTURE" if key in ["depart","climbing","other2"] else ("BAY APPROACH" if key in ["outside","arrival","missed"] else "BAY TOWER")))
         if not pilot and not other and key not in ["other","other2","repeat"]: previous=key
+        if key in ["welcome","secure","goodbye"]: speaker="CABIN CREW"
+        if key in ["ground","taxi","cargo_start","cargo_end"]: speaker="RAMP"
         caption=LINES[key]
         radio.stream=samples[key]
         radio.play()
