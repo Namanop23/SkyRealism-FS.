@@ -42,8 +42,32 @@ func _ready():
     panel.root=self
     add_child(panel)
     panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    load_preferences()
     open_desk()
     print("SkyRealism Bay flight deck loaded")
+
+func load_preferences():
+    var cfg:=ConfigFile.new()
+    if cfg.load("user://flight_preferences.cfg")!=OK: return
+    airframe=clampi(int(cfg.get_value("deck","airframe",0)),0,Jet.FLEET.size()-1)
+    paint=clampi(int(cfg.get_value("deck","paint",0)),0,Jet.FLEET[airframe][8].size()-1)
+    weather=clampi(int(cfg.get_value("deck","weather",0)),0,5)
+    hour=clampi(int(cfg.get_value("deck","hour",2)),0,3)
+    mode=clampi(int(cfg.get_value("deck","mode",0)),0,2)
+    selected_rate=clampi(int(cfg.get_value("deck","rate",1)),0,3)
+    evolving=bool(cfg.get_value("deck","dynamic",false))
+    tilt=bool(cfg.get_value("controls","tilt",false))
+    help=bool(cfg.get_value("controls","guides",true))
+
+func save_preferences():
+    var cfg:=ConfigFile.new()
+    for key in ["airframe","paint","weather","hour","mode"]:
+        cfg.set_value("deck",key,get(key))
+    cfg.set_value("deck","rate",selected_rate)
+    cfg.set_value("deck","dynamic",evolving)
+    cfg.set_value("controls","tilt",tilt)
+    cfg.set_value("controls","guides",help)
+    cfg.save("user://flight_preferences.cfg")
 
 func make_jet():
     if is_instance_valid(plane):
@@ -289,6 +313,8 @@ func act(key:String):
             elif key.begins_with("hour"):
                 hour=int(key.right(1))
                 s.hour=HOURS[hour]
+    if key in ["prev","next","paint+","paint-","mode","wx","time","dynamic","rate","tilt","guides"] or key.begins_with("weather") or key.begins_with("hour"):
+        save_preferences()
     if screen=="conditions": world.tick(s,0.)
     panel.queue_redraw()
 
