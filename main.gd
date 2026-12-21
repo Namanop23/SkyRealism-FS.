@@ -53,7 +53,7 @@ func load_preferences():
     paint=clampi(int(cfg.get_value("deck","paint",0)),0,Jet.FLEET[airframe][8].size()-1)
     weather=clampi(int(cfg.get_value("deck","weather",0)),0,5)
     hour=clampi(int(cfg.get_value("deck","hour",2)),0,3)
-    mode=clampi(int(cfg.get_value("deck","mode",0)),0,2)
+    mode=clampi(int(cfg.get_value("deck","mode",0)),0,3)
     selected_rate=clampi(int(cfg.get_value("deck","rate",1)),0,3)
     evolving=bool(cfg.get_value("deck","dynamic",false))
     tilt=bool(cfg.get_value("controls","tilt",false))
@@ -225,7 +225,7 @@ func act(key:String):
         "paint+","paint-":
             paint=posmod(paint+(1 if key=="paint+" else -1),Jet.FLEET[airframe][8].size())
             open_desk()
-        "mode": mode=(mode+1)%3
+        "mode": mode=(mode+1)%4
         "wx":
             weather=(weather+1)%6
             s.change_weather(weather)

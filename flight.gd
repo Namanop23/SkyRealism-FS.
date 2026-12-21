@@ -4,7 +4,7 @@ const KT:=1.943844
 const FT:=3.28084
 const G:=9.81
 const WEATHERS:=["Clear","Clouds","Rain","Storm","Fog","Snow"]
-const STARTS:=["Takeoff","Final approach","Cruise"]
+const STARTS:=["Takeoff","Final approach","Cruise","Gate departure"]
 const VIEWS:=["Chase","Cockpit","Left wing","Right wing","Orbit","Fly-by"]
 const STATES:=["Ready","Takeoff roll","Climb","Flying","On final","Rollout","Parked"]
 var kind:=0
@@ -81,7 +81,21 @@ func configure(k:int,mode:int,w:int,clock:float,wh:float):
     weather=w
     hour=clock
     approach_speed=sqrt(2.*mass*G/(1.225*area*1.616))
-    if mode==0:
+    if mode==3:
+        pos=Vector3(-285,height,0)
+        hdg=-PI*.5
+        speed=0.
+        gas=0.
+        power=0.
+        running=false
+        lights=false
+        beacon=false
+        brakes=true
+        flap=0
+        flap_amount=0.
+        camera=1
+        tell("Parked at Gate A01",8.)
+    elif mode==0:
         pos=Vector3(0,height,1500)
         power=.065
         actions.append("delivery")

@@ -139,7 +139,7 @@ func desk():
         label(row[1],px+12,452+y,13,MIST,ww-24,0,true)
         label(row[2],px+12,481+y,19,WHITE,ww-22,0,true)
         px+=ww+5.
-    var desc:String=["Runway 36   /   Ready for departure","Runway 36   /   Auto land engaged","Over the coast   /   Autopilot engaged"][root.mode]
+    var desc:String=["Runway 36   /   Ready for departure","Runway 36   /   Auto land engaged","Over the coast   /   Autopilot engaged","Gate A01   /   Cold and dark"][root.mode]
     label(desc,x+2,537+y,17,MIST,cw)
     hit("start",x,566+y,cw,70)
     box(x,566+y,cw,70,LIME,13)

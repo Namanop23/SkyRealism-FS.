@@ -77,7 +77,11 @@ func build(k:int,paint:int,detail:=true):
         turbine(side,.302 if k in [5,7] else .355,-.072)
         if k in [5,7]: turbine(side,.608,.038)
     airframe=body.finish(self)
-    airframe.material_override.roughness=.38
+    airframe.material_override.roughness=.24
+    airframe.material_override.metallic=.12
+    airframe.material_override.clearcoat_enabled=true
+    airframe.material_override.clearcoat=.65
+    airframe.material_override.clearcoat_roughness=.18
     body=null
     if fine: undercarriage()
 
@@ -103,6 +107,10 @@ func loft(origin:Vector3,profile:Array,slices:int,paints:Array,plane:=false):
             var w:=origin+Vector3(cos(t)*b[1],b[2]+sin(t)*b[3],b[0])
             var n:Vector3=(q-p).cross(w-p).normalized()
             if n.is_zero_approx(): n=(v-p).cross(w-p).normalized()
+            var mid:float=(t+e)*.5
+            var radial:=Vector3(cos(mid),sin(mid),0.)
+            if n.dot(radial)<0.:
+                n=-n
             body.quad(p,q,v,w,c,n)
 
 func fuselage():
@@ -117,7 +125,7 @@ func fuselage():
         [-.15*L,r,0.,r*high],[.275*L,r,0.,r*high],[.313*L,.986*r,.018*r,.972*r*high],
         [.354*L,.904*r,.105*r,.86*r*high],[.41*L,.657*r,.28*r,.64*r*high],
         [.48*L,.25*r,.494*r,.264*r],[.5*L,.067*r,.55*r,.065*r],[.501*L,.005,.55*r,.005]]
-    loft(Vector3.ZERO,rings,48 if fine else 16,[WHITE],true)
+    loft(Vector3.ZERO,rings,96 if fine else 24,[WHITE],true)
     for s in [-1,1]:
         var side:=float(s)
         var front:=-.48*L
@@ -282,14 +290,28 @@ func turbine(side:float,ratio:float,z:float):
     var sections:=[[1.62,.055],[1.34,.274],[1.06,.383],[1.07,.675],[.7,.705],[.665,.898],[.24,.972],[-1.385,1.],[-1.55,.917],[-1.546,.867],[-1.14,.825],[-1.13,.10],[-1.51,.018]]
     var rings:=[]
     for v in sections: rings.append([v[0]*u,v[1]*u,0.,v[1]*u])
-    loft(P,rings,24 if fine else 10,[STEEL,BLACK,BLACK,Color("455267"),GLASS,colors[5],colors[5],STEEL,WHITE,BLACK,GLASS,STEEL])
+    loft(P,rings,64 if fine else 16,[STEEL,BLACK,BLACK,Color("455267"),GLASS,colors[5],colors[5],STEEL,WHITE,BLACK,GLASS,STEEL])
     body.beam(P+Vector3(0,.62*u,-.69*u),P+Vector3(0,u*1.45,u*1.28),u*.4,u*.62,STEEL)
     if fine:
         var g:=Geo.new()
-        for i in 20:
-            var a:=TAU*i/20.
+        for i in 36:
+            var a:=TAU*i/36.
             g.beam(Vector3(cos(a),sin(a),0)*u*.175,Vector3(cos(a+.25),sin(a+.25),0)*u*.8,.068*u,.048*u,Color("566570"))
+        var hub:=SphereMesh.new()
+        hub.radius=u*.17
+        hub.height=u*.34
+        hub.radial_segments=32
+        hub.rings=16
+        var spinner:=MeshInstance3D.new()
+        spinner.mesh=hub
+        var hub_material:=StandardMaterial3D.new()
+        hub_material.albedo_color=BLACK
+        hub_material.metallic=.45
+        hub_material.roughness=.26
+        spinner.material_override=hub_material
         var fan:=g.finish(self)
+        fan.add_child(spinner)
+        spinner.position.z=-u*.045
         fan.position=P+Vector3.FORWARD*1.202*u
         fans.append(fan)
 
@@ -331,7 +353,7 @@ func undercarriage():
                 for rim in 2:
                     var tire:=MeshInstance3D.new()
                     var c:=CylinderMesh.new()
-                    c.radial_segments=14
+                    c.radial_segments=32
                     c.rings=1
                     c.top_radius=h*(.55 if rim else 1.)
                     c.bottom_radius=c.top_radius
@@ -339,6 +361,8 @@ func undercarriage():
                     tire.mesh=c
                     var mat:=StandardMaterial3D.new()
                     mat.albedo_color=STEEL if rim else Color("161b22")
+                    mat.metallic=.72 if rim else 0.
+                    mat.roughness=.28 if rim else .89
                     tire.material_override=mat
                     wheels.add_child(tire)
                     tire.position=axle+Vector3.RIGHT*side*h*.58

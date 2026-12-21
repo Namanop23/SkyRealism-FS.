@@ -62,7 +62,7 @@ func setup():
     env.sky.radiance_size=Sky.RADIANCE_SIZE_64
     env.sky.process_mode=Sky.PROCESS_MODE_REALTIME
     env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-    env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
+    env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
     env.fog_enabled=true
     env.fog_sky_affect=.04
     env.fog_aerial_perspective=.23
@@ -211,6 +211,8 @@ func airport():
     marks.finish(self,true,false)
     terminal(islands)
     apron_details(islands)
+    terminal_upgrade(islands)
+    visual_details(islands)
     islands.finish(self)
 
 func apron_details(g):
@@ -421,3 +423,71 @@ func lighting(s):
     sun.light_color=Color("b8d3ff") if y<0 else Color("fff4dc").lerp(Color("ffb272"),dusk)
     sun.light_energy=(.106+.718*day)*(1.-storm*.81)+flash*2.08
 
+
+
+func terminal_upgrade(g):
+    var steel:=Color("aeb8c1")
+    var glass:=Color("395568")
+    for z in range(-780,781,8):
+        g.box(Vector3(-372.6,10,z),
+            Vector3(.42,19.8,.28),steel)
+    for y in [3.,7.,11.,15.,19.]:
+        g.box(Vector3(-372.3,y,0),
+            Vector3(.5,.18,1590),steel)
+    for j in range(-8,9):
+        var z:=j*91.
+        for n in range(6):
+            g.box(Vector3(-358,5.5,z+9.4+n),
+                Vector3(37.5,.18,.12),steel)
+        for n in range(8):
+            g.box(Vector3(-375+n*4.8,5.8,z+9.4),
+                Vector3(3.9,1.6,.12),glass)
+        g.box(Vector3(-340,1.8,z+12),
+            Vector3(1.4,3.6,1.4),steel)
+        g.box(Vector3(-340,.25,z+12),
+            Vector3(3.,.5,2.8),Color("30343a"))
+
+
+func visual_details(g):
+    var metal:=Color("929da7")
+    var rubber:=Color("25292e")
+    var white:=Color("e6e9ec")
+    var glass:=Color("294656")
+
+    for j in range(-8,9):
+        var z:=j*91.
+
+        # Terminal entrance canopy and support columns.
+        g.box(Vector3(-365,13,z),
+            Vector3(16,.65,68),metal)
+
+        for n in range(5):
+            g.box(Vector3(-358,6.5,z-30+n*15),
+                Vector3(.65,13,.65),metal)
+
+        # Detailed airport service vehicles.
+        var x:float=-310.
+        var vz:float=z-31.
+
+        g.box(Vector3(x,1.25,vz),
+            Vector3(6.5,1.7,2.6),white)
+        g.box(Vector3(x+2.1,2.35,vz),
+            Vector3(1.8,1.1,2.4),glass)
+
+        for a in [-1.,1.]:
+            for b in [-1.,1.]:
+                g.box(Vector3(x+a*2.,.48,vz+b*1.28),
+                    Vector3(.95,.95,.42),rubber)
+
+        # Baggage loading equipment.
+        g.box(Vector3(x-11,.8,vz),
+            Vector3(5.8,1.1,2.1),metal)
+        g.beam(Vector3(x-13,1.1,vz),
+            Vector3(x-8,3.6,vz),.65,.18,rubber)
+
+        # Roof equipment and ventilation ducts.
+        for n in range(4):
+            g.box(Vector3(-440+n*9.,22.4,z),
+                Vector3(5.8,2.8,4.8),metal)
+            g.box(Vector3(-440+n*9.,24.,z),
+                Vector3(5.4,.25,4.4),rubber)
