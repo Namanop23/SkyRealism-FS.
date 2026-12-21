@@ -1,0 +1,29 @@
+name: Prepare offline flight audio
+on:
+  workflow_dispatch:
+  push:
+    branches: [flight-deck]
+    paths: ['.github/sound/**', '.github/workflows/audio.yml']
+permissions:
+  contents: read
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Audio tools
+        run: python -m pip install -q piper-tts==1.3.0 imageio-ffmpeg==0.6.0 numpy==2.2.6
+      - name: Cut and loop aircraft field recordings and voice the radio script
+        run: python .github/sound/studio.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: FlightAudio
+          path: audio/
+          if-no-files-found: error
