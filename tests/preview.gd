@@ -36,6 +36,53 @@ func tour():
     await capture("pilot")
     scene.act("view4")
     await capture("engine")
+    scene.act("hud")
+    scene.orbit=Vector2(-2.29,.157)
+    scene.s.hour=14.7
+    scene.s.weather=1
+    scene.world.tick(scene.s,0.)
+    await capture("exterior")
+    scene.act("view1")
+    await capture("cockpit")
+    scene.act("view8")
+    await capture("console")
+    scene.act("menu")
+    scene.mode=3
+    scene.route=0
+    scene.hour=1
+    scene.weather=1
+    scene.start()
+    scene.act("hud")
+    scene.act("view1")
+    await capture("cold")
+    scene.act("journey")
+    scene.act("journey")
+    for n in 740: scene.s.physics(1./60)
+    scene.act("view7")
+    await capture("terminal")
+    scene.act("view6")
+    await capture("cabin")
+    scene.act("view4")
+    scene.orbit=Vector2(-.76,.365)
+    await capture("gate")
+    scene.act("view1")
+    scene.act("hud")
+    await capture("checklist")
+    scene.act("menu")
+    scene.airframe=4
+    scene.mode=1
+    scene.hour=3
+    scene.weather=0
+    scene.start()
+    scene.act("hud")
+    await capture("runway-night")
+    scene.act("view1")
+    await capture("boeing")
+    scene.act("view4")
+    scene.s.hour=15.
+    scene.s.change_weather(3)
+    scene.world.tick(scene.s,0.)
+    await capture("storm")
     scene.act("menu")
     scene.mode=2
     scene.hour=1

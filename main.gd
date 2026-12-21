@@ -2,6 +2,17 @@ extends Node3D
 const Flight=preload("res://flight.gd")
 const Jet=preload("res://jet.gd")
 const World=preload("res://world.gd")
+const Deck=preload("res://deck.gd")
+const Cabin=preload("res://cabin.gd")
+const Ramp=preload("res://ramp.gd")
+const Journey=preload("res://journey.gd")
+var deck
+var cabin
+var ramp=Ramp.new()
+var route:=0
+var fps_mode:=0
+var last_shift:=0.
+var redraw_time:=0.
 const Radio=preload("res://radio.gd")
 const DeckUI=preload("res://panel.gd")
 const HOURS=[6.45,11.6,17.51,22.25]
@@ -34,6 +45,7 @@ func _ready():
     add_child(world)
     world.setup()
     add_child(view)
+    add_child(ramp)
     view.near=.56
     view.far=29000
     view.current=true
@@ -43,6 +55,7 @@ func _ready():
     add_child(panel)
     panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     load_preferences()
+    apply_quality()
     open_desk()
     print("SkyRealism Bay flight deck loaded")
 
@@ -53,7 +66,9 @@ func load_preferences():
     paint=clampi(int(cfg.get_value("deck","paint",0)),0,Jet.FLEET[airframe][8].size()-1)
     weather=clampi(int(cfg.get_value("deck","weather",0)),0,5)
     hour=clampi(int(cfg.get_value("deck","hour",2)),0,3)
-    mode=clampi(int(cfg.get_value("deck","mode",0)),0,2)
+    mode=clampi(int(cfg.get_value("deck","mode",0)),0,3)
+    route=clampi(int(cfg.get_value("deck","route",0)),0,1)
+    fps_mode=clampi(int(cfg.get_value("deck","fps_mode",0)),0,2)
     selected_rate=clampi(int(cfg.get_value("deck","rate",1)),0,3)
     evolving=bool(cfg.get_value("deck","dynamic",false))
     tilt=bool(cfg.get_value("controls","tilt",false))
@@ -61,7 +76,7 @@ func load_preferences():
 
 func save_preferences():
     var cfg:=ConfigFile.new()
-    for key in ["airframe","paint","weather","hour","mode"]:
+    for key in ["airframe","paint","weather","hour","mode","route","fps_mode"]:
         cfg.set_value("deck",key,get(key))
     cfg.set_value("deck","rate",selected_rate)
     cfg.set_value("deck","dynamic",evolving)
@@ -69,13 +84,25 @@ func save_preferences():
     cfg.set_value("controls","guides",help)
     cfg.save("user://flight_preferences.cfg")
 
+func apply_quality():
+    var vp:=get_viewport()
+    vp.scaling_3d_scale=[.86,1.,.70][fps_mode]
+    vp.msaa_3d=Viewport.MSAA_DISABLED if fps_mode==2 else Viewport.MSAA_2X
+    world.sun.shadow_enabled=fps_mode!=2
+    world.sun.directional_shadow_max_distance=325. if fps_mode==1 else 178.
+    Engine.max_fps=40 if fps_mode==2 else 60
+
 func make_jet():
     if is_instance_valid(plane):
         if airframe==plane.kind and plane.scheme==Jet.FLEET[airframe][8][paint]:
             plane.visible=true
             return
-        plane.visible=false
-        plane.queue_free()
+        for old in [plane,deck,cabin]:
+            if is_instance_valid(old):
+                old.visible=false
+                old.queue_free()
+        deck=null
+        cabin=null
     plane=Jet.new()
     add_child(plane)
     plane.build(airframe,paint)
@@ -88,6 +115,8 @@ func open_desk():
     screen="desk"
     show_hud=true
     make_jet()
+    if deck: deck.visible=false
+    if cabin: cabin.visible=false
     s=Flight.new()
     s.configure(airframe,2,weather,HOURS[hour],plane.wheel_height)
     s.pos=Vector3(2260,755,467)
@@ -105,6 +134,12 @@ func start():
     in_flight=true
     s=Flight.new()
     s.configure(airframe,mode,weather,HOURS[hour],plane.wheel_height)
+    if mode==3:
+        s.trip.begin(s,route,plane.body_length,airframe==6 or plane.scheme=="UPS")
+        orbit=Vector2(-.91,.278)
+    else:
+        orbit=Vector2(-2.24,.22)
+    last_shift=0.
     s.auto_weather=evolving
     s.day_rate=selected_rate
     show_hud=true
@@ -145,6 +180,10 @@ func _physics_process(dt):
         if cmd.length()<.108: cmd=Vector2.ZERO
         s.stick=s.stick.lerp(cmd.limit_length(1.),.2)
     s.physics(dt)
+    if s.trip.shift!=last_shift:
+        last_shift=s.trip.shift
+        flyby_set=false
+        s.tell("Entering "+Journey.NAMES[route]+" sector")
     if not s.ground and world.collision(s.pos): s.failed="Terrain or building contact"
     if not s.failed.is_empty():
         switch_page("failed")
@@ -157,7 +196,10 @@ func _process(dt):
     if not in_flight: s.time=t
     world.tick(s,dt)
     position_camera(dt)
-    panel.queue_redraw()
+    redraw_time+=dt
+    if redraw_time>=1./30. or not panel.held.is_empty():
+        redraw_time=0.
+        panel.queue_redraw()
 
 func position_camera(dt:float):
     var span:float=plane.span
@@ -165,6 +207,10 @@ func position_camera(dt:float):
     var radius:float=plane.r
     plane.position=s.pos
     plane.animate(dt,s)
+    ramp.visible=absf(s.pos.x)<4000. and absf(s.pos.z)<4800.
+    if ramp.visible: ramp.tick(s,plane,world.clock)
+    if deck: deck.visible=false
+    if cabin: cabin.visible=false
     view.near=.47
     if not in_flight:
         var yaw:= -1.31
@@ -182,7 +228,7 @@ func position_camera(dt:float):
     var yaw_basis:=Basis(Vector3.UP,-s.hdg)
     var b:=Basis.from_euler(Vector3(s.pitch,-s.hdg,-s.bank),EULER_ORDER_YXZ)
     plane.basis=b
-    plane.visible=s.camera!=1
+    plane.visible=s.camera not in [1,6,8]
     var shake:float=(s.view_shake+(.016*s.speed/75. if s.ground else .0))*(sin(t*48.)+.5*cos(t*107.))
     var a:=Vector3.UP*shake
     if s.camera!=5: flyby_set=false
@@ -192,11 +238,41 @@ func position_camera(dt:float):
             view.position=s.pos+yaw_basis*Vector3(-.067*span,.31*span,1.18*span)+a
             view.look_at(s.pos+yaw_basis*Vector3(0,.083*span,-.27*span))
             view.rotate_object_local(Vector3.BACK,-s.bank*.188)
-        1:
-            view.near=.2
+        1,8:
+            view.near=.059
             view.fov=64.
+            if deck==null:
+                deck=Deck.new()
+                view.add_child(deck)
+                deck.build(airframe,view)
+            deck.tick(s)
             view.position=s.pos+b*Vector3(-.41*radius,radius*.443,-.397*length)+a*.21
-            view.basis=b*Basis(Vector3.RIGHT,-.121)
+            view.basis=b*Basis(Vector3.RIGHT,-.695 if s.camera==8 else -.095)
+        6:
+            view.near=.061
+            view.fov=70.
+            if cabin==null:
+                cabin=Cabin.new()
+                add_child(cabin)
+                cabin.build(plane)
+            cabin.visible=true
+            cabin.basis=b
+            cabin.position=s.pos+b*Vector3(0,plane.door_home.y-.92,-.376*length)
+            cabin.tick(s)
+            view.position=cabin.position+b*Vector3(.025,1.508,minf(12.75,cabin.row_count*.835-.36))
+            view.basis=b*Basis(Vector3.RIGHT,-.076)
+        7:
+            view.fov=51.
+            if s.trip.active and s.pos.distance_to(s.trip.stand)<75.:
+                view.position=s.trip.stand+Vector3(.09*length,6.,.784*span)
+                view.look_at(s.pos+b*Vector3(0,0,-.215*length))
+            else:
+                view.position=s.pos+b*Vector3(.728*span,.096*span,-.904*length)
+                view.look_at(s.pos+b*Vector3(0,0,-.055*length))
+        9:
+            view.position=Vector3(-174,67,597)
+            view.fov=clampf(rad_to_deg(2*atan(.71*span/maxf(10.,view.position.distance_to(s.pos)))),3.2,55.)
+            view.look_at(s.pos)
         2,3:
             view.near=.109
             view.fov=62.
@@ -218,7 +294,48 @@ func position_camera(dt:float):
             view.look_at(s.pos)
 
 func act(key:String):
+    if in_flight and s.trip.active:
+        if key=="journey":
+            s.trip.command(s)
+            panel.queue_redraw()
+            return
+        if key in ["powerup","apu"]:
+            if (key=="powerup" and s.trip.phase==Journey.COLD) or (key=="apu" and s.trip.phase==Journey.POWER) or (key=="powerup" and s.trip.phase==Journey.SHUTDOWN and not s.running):
+                s.trip.command(s)
+            else: s.tell("Gate checklist   •   "+s.trip.title(s))
+            return
+        if key=="engine" and s.trip.phase in [Journey.RELEASE,Journey.SHUTDOWN]:
+            if (s.trip.phase==Journey.RELEASE and not s.running) or (s.trip.phase==Journey.SHUTDOWN and s.running): s.trip.command(s)
+            return
+        if key in ["engine","brk","rev","spoiler","flap","flap-","flap+"] and s.trip.locked():
+            s.tell("Ground crew in control   •   "+s.trip.title(s))
+            return
+        if key in ["hold","ils","s+","s-","a+","a-","h+","h-","gear","flap","brk","rev","spoiler","radioaround"]:
+            s.trip.assisted=false
+            if s.trip.rotation: s.stick=Vector2.ZERO
+            s.trip.rotation=false
+    elif key in ["powerup","apu"]:
+        if s.ground and s.speed<.4 and not s.running:
+            if key=="powerup":
+                s.trip.battery=not s.trip.battery
+                if not s.trip.battery: s.trip.apu=false
+            elif s.trip.battery: s.trip.apu=not s.trip.apu
+        else: s.tell("Switch engines off while parked")
+        return
     match key:
+        "quality":
+            fps_mode=(fps_mode+1)%3
+            apply_quality()
+            save_preferences()
+        "route":
+            if mode==3: route=1-route
+            mode=3
+            save_preferences()
+        "quick":
+            mode=0
+            save_preferences()
+        "console":
+            act("view1" if s.camera==8 else "view8")
         "prev","next":
             airframe=posmod(airframe+(1 if key=="next" else -1),Jet.FLEET.size())
             paint=0
@@ -226,7 +343,7 @@ func act(key:String):
         "paint+","paint-":
             paint=posmod(paint+(1 if key=="paint+" else -1),Jet.FLEET[airframe][8].size())
             open_desk()
-        "mode": mode=(mode+1)%3
+        "mode": mode=(mode+1)%4
         "wx":
             weather=(weather+1)%6
             s.change_weather(weather)
@@ -246,6 +363,9 @@ func act(key:String):
         "guides": help=not help
         "map": map_visible=not map_visible
         "engine":
+            if not s.running and not s.trip.battery:
+                s.tell("Turn on battery power")
+                return
             if s.ground and s.speed<3.:
                 s.running=not s.running
                 s.gas=0.

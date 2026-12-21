@@ -47,9 +47,9 @@ jobs:
           godot --headless --editor --import --path . 
           export XDG_DATA_HOME="$RUNNER_TEMP/testdata"
           set -eo pipefail
-          if test -f tests/turnaround.gd; then
-            timeout 100 godot --headless --path . --script res://tests/turnaround.gd 2>&1 | tee /tmp/gates.log
-            grep -q 'Journey tests passed' /tmp/gates.log
+          if test -f tests/route.gd; then
+            timeout 100 godot --headless --path . --script res://tests/route.gd 2>&1 | tee /tmp/gates.log
+            grep -q 'Gate routes 16 failures 0' /tmp/gates.log
           fi
           godot --headless --path . --script res://tests/physics.gd 2>&1 | tee /tmp/physics.log
           grep -q "Scenarios 96 failures 0" /tmp/physics.log
@@ -175,6 +175,14 @@ jobs:
             if ! adb shell pidof "$package"; then break; fi
           done
           sleep 5
+          wait_launcher() {
+            if adb shell dumpsys window windows | grep 'mCurrentFocus' | grep -Ei 'not responding.*(launcher|NexusLauncher)|ANR.*launcher'; then
+              echo "Launcher dialog is above the running simulator"
+              adb shell input tap 431 438
+              sleep 3
+            fi
+          }
+          wait_launcher
           adb shell input tap 1010 549
           sleep 2
           mkdir -p screens
@@ -183,6 +191,8 @@ jobs:
           sleep 10
           adb exec-out screencap -p > screens/game.png
           if ! adb logcat -d -s godot:I | grep -F "SkyRealism flight started"; then
+            adb shell dumpsys window windows | grep -i mCurrentFocus || true
+            wait_launcher
             adb shell input tap 1010 550
             sleep 1
             adb shell input tap 220 599

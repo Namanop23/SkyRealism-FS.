@@ -1,11 +1,14 @@
 extends RefCounted
 const Fleet=preload("res://jet.gd")
+const Journey=preload("res://journey.gd")
+var trip=Journey.new()
+var door_open:=0.
 const KT:=1.943844
 const FT:=3.28084
 const G:=9.81
 const WEATHERS:=["Clear","Clouds","Rain","Storm","Fog","Snow"]
-const STARTS:=["Takeoff","Final approach","Cruise"]
-const VIEWS:=["Chase","Cockpit","Left wing","Right wing","Orbit","Fly-by"]
+const STARTS:=["Takeoff","Final approach","Cruise","Cold at gate"]
+const VIEWS:=["Chase","Cockpit","Left wing","Right wing","Orbit","Fly-by","Cabin","Ramp","Console","Tower"]
 const STATES:=["Ready","Takeoff roll","Climb","Flying","On final","Rollout","Parked"]
 var kind:=0
 var mass:=1.0
@@ -81,6 +84,8 @@ func configure(k:int,mode:int,w:int,clock:float,wh:float):
     weather=w
     hour=clock
     approach_speed=sqrt(2.*mass*G/(1.225*area*1.616))
+    if mode==3:
+        return
     if mode==0:
         pos=Vector3(0,height,1500)
         power=.065
@@ -127,12 +132,13 @@ func on_strip() -> bool:
     return absf(pos.x)<34 and absf(pos.z)<1650
 
 func distance_nm() -> float:
-    return Vector2(pos.x,pos.z-1650).length()/1852.
+    return Vector2(pos.x,(trip.remaining(self) if trip.active else pos.z)-1650).length()/1852.
 
 func course_to_strip() -> float:
-    return atan2(-pos.x,pos.z-1270.)
+    return atan2(-pos.x,(trip.remaining(self) if trip.active else pos.z)-1270.)
 
 func final_cone() -> bool:
+    if trip.active and trip.shift==0.: return false
     return pos.z>1230 and pos.z<13200 and absf(pos.x)<maxf(130,(pos.z-1230)*.32) and absf(wrapf(hdg,-PI,PI))<.62
 
 func engage(approach:bool):
@@ -228,6 +234,9 @@ func physics(dt:float):
     view_shake=move_toward(view_shake,0.,dt)
     var target_wind:=Vector3((.69+.12*sin(time*.149))*float(wind_limit[weather]),0.,.65*float(wind_limit[weather]))
     wind=wind.lerp(target_wind,1.-exp(-dt*.78))
+    if trip.active:
+        trip.tick(self,dt)
+        if trip.locked(): return
     var turbulence:float=[.015,.205,.503,1.45,.03,.428][weather]
     var gust:=turbulence*(sin(time*1.81)+.61*sin(time*3.83)+.23*cos(time*7.74))
     var alpha:=clampf(agl()/16.,0.,1.)
@@ -297,6 +306,7 @@ func physics(dt:float):
         var turn:=clampf(roll_input+yaw,-1.,1.)
         if absf(turn)>.09 or not brakes: auto_roll=false
         if auto_roll: hdg=lerp_angle(hdg,clampf(-pos.x*.008,-.09,.09),1.-exp(-dt*2.4))
+        if trip.active and trip.assisted and status<3: hdg=lerp_angle(hdg,clampf(-pos.x*.008,-.09,.09),1.-exp(-dt*2.4))
         hdg+=turn*clampf(speed*.043,0.,.42)*clampf(13./maxf(1.,speed),.094,1.)*dt
         bank=lerpf(bank,0.,dt*4.)
         var load:=clampf((speed/rotation_speed-.72)*4.,0.,1.)
@@ -362,13 +372,18 @@ func physics(dt:float):
     if pos.y<=height and airborne_time>.4:
         pos.y=height
         touchdown()
-    if absf(pos.x)>24500. or absf(pos.z)>24500.: failed="Left the bay area"
+    if trip.active:
+        if absf(pos.x)>23000. or trip.remaining(self)<-22000. or trip.remaining(self)>trip.metres+22000.: failed="Left the flight corridor"
+    elif absf(pos.x)>24500. or absf(pos.z)>24500.: failed="Left the bay area"
 
 func on_approach() -> bool:
     return absf(pos.x)<130. and pos.z>-1550. and pos.z<3200.
 
 func advice() -> String:
     if notice_time>0: return notice
+    if trip.active:
+        var guidance:String=trip.hint(self)
+        if not guidance.is_empty(): return guidance
     if not running: return "Engines off   •   Open SYS to restart"
     if status==0: return "Slide THR up to start your takeoff roll"
     if status==1:
@@ -381,7 +396,7 @@ func advice() -> String:
     if agl()<52. and vz<0. and not gear: return "GEAR UP   •   Lower landing gear"
     if agl()>36. and gear and vz>0. and status!=4: return "Positive climb   •   Retract gear"
     if agl()>140. and flap>0 and status!=4: return "Retract flaps for cruise"
-    if absf(pos.x)>20800. or absf(pos.z)>20800.: return "Turn back toward Meridian Bay"
+    if not trip.active and (absf(pos.x)>20800. or absf(pos.z)>20800.): return "Turn back toward Meridian Bay"
     if ils: return "ILS 36   •   Auto land active"
     if status==4: return "Runway 36   •   %0.1f NM to threshold"%distance_nm()
     if ap: return "Autopilot   •   Tap AP to adjust targets"

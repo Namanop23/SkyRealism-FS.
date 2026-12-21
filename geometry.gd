@@ -82,3 +82,23 @@ static func instances(parent: Node3D, source: Mesh, poses: Array, shadows:=false
     if not shadows: obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     parent.add_child(obj)
     return obj
+
+func oval(p:Vector3,r:Vector3,c:Color,steps:=10,bands:=6):
+    for j in bands:
+        var a:=PI*(j/float(bands)-.5)
+        var b:=a+PI/bands
+        for i in steps:
+            var u:=TAU*i/steps
+            var v:=u+TAU/steps
+            var x:=Vector3(cos(u),0,sin(u))
+            var y:=Vector3(cos(v),0,sin(v))
+            var a0:=x*cos(a)+Vector3.UP*sin(a)
+            var a1:=x*cos(b)+Vector3.UP*sin(b)
+            var b1:=y*cos(b)+Vector3.UP*sin(b)
+            var b0:=y*cos(a)+Vector3.UP*sin(a)
+            var k:=normals.size()
+            quad(p+a0*r,p+a1*r,p+b1*r,p+b0*r,c,a1)
+            normals[k]=(a0/r).normalized()
+            normals[k+1]=(a1/r).normalized()
+            normals[k+2]=(b1/r).normalized()
+            normals[k+3]=(b0/r).normalized()
