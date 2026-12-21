@@ -30,7 +30,7 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Configure Android
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
           mkdir -p ~/.android ~/.config/godot build
           test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
@@ -40,7 +40,10 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
           godot --headless --editor --import --path . 
-          godot --headless --path . --export-debug Android build/SkyRealism.apk
+          ls -lh ~/.local/share/godot/export_templates/4.4.1.stable/android*
+          ls -l "$ANDROID_HOME/build-tools"
+          sed -i 's|custom_template/debug=""|custom_template/debug="'"$HOME"'/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"|' export_presets.cfg
+          godot --headless --verbose --path . --export-debug Android build/SkyRealism.apk
           test -s build/SkyRealism.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify build/SkyRealism.apk
       - uses: actions/upload-artifact@v4
