@@ -104,13 +104,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: SkyRealism-Android
-      - name: Test the ARM64 package on a local Android emulator when translation is available
+      - name: Check the multi-architecture APK on an Android emulator
         run: |
           set -eo pipefail
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           if [[ ! -e /dev/kvm ]]; then echo "Hardware acceleration unavailable"; exit 0; fi
           if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$USER:rw" /dev/kvm ; fi
-          # A disposable Google APIs image can run ARM64 apps on hosted x86_64 runners.
+          # Use the same signed APK on Android phones and the hosted emulator.
           sysimage='system-images;android-34;google_apis;x86_64'
           sdkmanager --install 'emulator' 'platform-tools' "$sysimage" > /tmp/sdk.log
           export ANDROID_USER_HOME="$HOME/.android"
@@ -135,9 +135,8 @@ jobs:
             sleep 2
           done
           adb shell getprop ro.product.cpu.abilist
-          if ! adb shell getprop ro.product.cpu.abilist | grep -q arm64 ; then echo "ARM translation not present"; exit 0; fi
           adb shell wm size 720x1440
-          adb shell wm density 240
+          adb shell wm density 260
           adb shell settings put secure immersive_mode_confirmations confirmed
           adb shell settings put system accelerometer_rotation 0
           adb shell settings put system user_rotation 1
@@ -146,14 +145,24 @@ jobs:
           adb install -r SkyRealism.apk
           package=org.skyrealism.fs.bay
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
+          sleep 12
           adb logcat -c
-          adb shell am start -W -n "$activity" || true
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$activity" || true
+          sleep 6
+          if ! adb shell pidof "$package"; then
+            echo 'Android restarted the activity during initial device setup. Checking a second launch.'
+            adb shell am force-stop "$package"
+            sleep 2
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$activity"
+          fi
           for i in $(seq 1 32); do
             sleep 2
             if adb logcat -d -s godot:I | grep -F 'SkyRealism Bay flight deck loaded' ; then break; fi
             if ! adb shell pidof "$package"; then break; fi
           done
           sleep 5
+          adb shell input tap 1010 549
+          sleep 2
           mkdir -p screens
           adb exec-out screencap -p > screens/android.png
           adb shell input tap 224 602

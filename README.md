@@ -1,6 +1,6 @@
 # SkyRealism Bay 0.2
 
-SkyRealism Bay is an original offline flight game built in Godot 4.4.1 for ARM64 Android. It runs in landscape and installs as `org.skyrealism.fs.bay` so it can coexist with the first SkyRealism FS prototype. No sign-in, microphone or network connection is needed to play.
+SkyRealism Bay is an original offline flight game built in Godot 4.4.1 for ARM64 and x86-64 Android. It runs in landscape and installs as `org.skyrealism.fs.bay` so it can coexist with the first SkyRealism FS prototype. No sign-in, microphone or network connection is needed to play.
 
 ## Flying in Meridian Bay
 
@@ -24,7 +24,7 @@ The point-mass flight model uses approximate mass, wing area, thrust, spool-up, 
 
 ## Build and verify
 
-Open `project.godot` in Godot 4.4.1 or run the Android APK workflow. The workflow imports the project, runs the flight and control tests, exports and signs the debug build and checks the signature. The **SkyRealism-Android** artifact contains **SkyRealism.apk**. FlightViews holds internal rendering checks. The development branch also tries an Android emulator launch when ARM64 translation is available. CI uses an ephemeral debug key. Builds from different runs may have incompatible update signatures.
+Open `project.godot` in Godot 4.4.1 or run the Android APK workflow. The workflow imports the project, runs the flight and control tests, exports and signs the debug build and checks the signature. The **SkyRealism-Android** artifact contains **SkyRealism.apk**. FlightViews holds internal rendering checks. The development branch also tries an Android emulator launch on a fresh test device. CI uses an ephemeral debug key. Builds from different runs may have incompatible update signatures.
 
 ```sh
 godot --headless --editor --import --path .
