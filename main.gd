@@ -79,6 +79,7 @@ func make_jet():
     plane=Jet.new()
     add_child(plane)
     plane.build(airframe,paint)
+    world.hero=plane
 
 func open_desk():
     in_flight=false
@@ -170,12 +171,12 @@ func position_camera(dt:float):
         var b:=Basis(Vector3.UP,yaw)
         plane.basis=b*Basis.from_euler(Vector3(.034,0,-.119+.036*sin(.216*t)))
         view.fov=32.
-        var angle:float=-2.35+.12*sin(t*.12)
+        var angle:float=-2.06+.17*sin(t*.12)
         var arm:=b*Vector3(sin(angle),.18+.055*sin(t*.147),cos(angle)).normalized()
         var right:=Vector3.UP.cross(arm).normalized()
         var extent:=maxf(span,length*.98)
-        var focus:Vector3=s.pos-right*extent*.284+Vector3.UP*extent*.012
-        view.position=focus+arm*extent*1.86
+        var focus:Vector3=s.pos-right*extent*.286+Vector3.UP*extent*.012
+        view.position=focus+arm*extent*1.64
         view.look_at(focus)
         return
     var yaw_basis:=Basis(Vector3.UP,-s.hdg)
@@ -188,7 +189,7 @@ func position_camera(dt:float):
     match s.camera:
         0:
             view.fov=47.
-            view.position=s.pos+yaw_basis*Vector3(0,.295*span,1.31*span)+a
+            view.position=s.pos+yaw_basis*Vector3(-.067*span,.31*span,1.18*span)+a
             view.look_at(s.pos+yaw_basis*Vector3(0,.083*span,-.27*span))
             view.rotate_object_local(Vector3.BACK,-s.bank*.188)
         1:

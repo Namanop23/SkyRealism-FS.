@@ -125,7 +125,7 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("F S    /    0 2",x+250,55+y,14,AQUA,151)
+    label("H O R I Z O N",x+250,55+y,14,AQUA,151)
     label("M E R I D I A N    B A Y",x,140+y,18,LIME,399,0,true)
     label("Flight deck",x-3,193+y,54,WHITE,421,0,true)
     selector("prev","next","AIRCRAFT    /    %02d  OF  08"%(root.airframe+1),Jet.FLEET[root.airframe][0],x,246+y,cw)
@@ -488,7 +488,7 @@ func sheet(page:String):
             label(lines[i][1],x+32,y+152+i*57,19,WHITE,700)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Bay   /   0.2","Original 3D models and fictional airport. For entertainment only."],
+            ["SkyRealism Horizon   /   Preview","Original 3D models and fictional airport. For entertainment only."],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
