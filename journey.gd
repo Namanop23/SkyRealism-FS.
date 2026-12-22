@@ -101,7 +101,7 @@ func title(s)->String:
         READY: return "Push back"
         PUSH: return "Pushback"
         RELEASE: return "Start engines" if not s.running else "Taxi to runway"
-        TAXI: return "Taxi out"
+        TAXI: return "Taxi out" if s.shafts.ready else "Starting engines"
         LINEUP: return "Fly route"
         FLY: return ("Take control" if assisted else "Fly route") if not s.ground else ("Taxi to gate" if s.status==6 else "Take control" if assisted else "Fly route")
         INBOUND: return "Taxi in"
@@ -277,7 +277,7 @@ func tick(s,dt:float):
             bridge=1.-clampf(elapsed/4.,0.,1.)
             if elapsed>=5. and drive(s,dt): change(RELEASE)
         TAXI:
-            if drive(s,dt):
+            if s.shafts.ready and drive(s,dt):
                 change(LINEUP)
                 s.actions.append("delivery")
         LINEUP:

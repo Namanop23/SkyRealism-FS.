@@ -78,7 +78,7 @@ func _draw():
         var x:=744.+(i+.5)*312./engines
         var radius:=minf(58.,137./engines)
         var q:=Vector2(x,124)
-        var n1:float=0. if not s.running and s.power<.001 else 16.+s.power*83.
+        var n1:float=s.shafts.n1[i]*100.
         draw_arc(q,radius,PI,TAU,41,PALE,3.,true)
         draw_arc(q,radius,PI,PI+n1*.01*PI,41,col,5.,true)
         ln(q,q+Vector2.from_angle(PI+n1*.01*PI)*radius,col,3.)
@@ -87,4 +87,4 @@ func _draw():
     text(("GEAR  DN" if s.gear else "GEAR  UP")+"     FLAPS  "+str(s.flap),Vector2(900,176),18,col)
     text("GW    %.1f T       %.1f G"%[s.mass*.001,s.g_force],Vector2(900,211),19,WHITE)
     text(("FUEL    %d KG"%roundi(s.trip.fuel)) if s.trip.active else ("SPD BRK" if s.spoilers else "SPEED   %d KT"%roundi(s.ground_speed*1.94384)),Vector2(900,242),17,CYAN)
-    text("ENG NORMAL" if s.running else ("APU ON" if s.trip.apu else "ENG OFF"),Vector2(900,273),18,GREEN if s.running else GOLD)
+    text(("ENG NORMAL" if s.shafts.ready else "ENG START") if s.running else ("APU ON" if s.trip.apu else "ENG OFF"),Vector2(900,273),18,GREEN if s.running else GOLD)

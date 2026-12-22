@@ -2,13 +2,15 @@ extends RefCounted
 const Fleet=preload("res://jet.gd")
 const Journey=preload("res://journey.gd")
 var trip=Journey.new()
+var shafts=preload("res://spools.gd").new()
+var runup:=false
 var door_open:=0.
 const KT:=1.943844
 const FT:=3.28084
 const G:=9.81
 const WEATHERS:=["Clear","Clouds","Rain","Storm","Fog","Snow"]
 const STARTS:=["Takeoff","Final approach","Cruise","Cold at gate"]
-const VIEWS:=["Chase","Cockpit","Left wing","Right wing","Orbit","Fly-by","Cabin","Ramp","Console","Tower"]
+const VIEWS:=["Chase","Cockpit","Left wing","Right wing","Orbit","Fly-by","Cabin","Ramp","Console","Tower","Intake","Exhaust"]
 const STATES:=["Ready","Takeoff roll","Climb","Flying","On final","Rollout","Parked"]
 var kind:=0
 var mass:=1.0
@@ -85,6 +87,7 @@ func configure(k:int,mode:int,w:int,clock:float,wh:float):
     hour=clock
     approach_speed=sqrt(2.*mass*G/(1.225*area*1.616))
     if mode==3:
+        shafts.setup(k,false,0.)
         return
     if mode==0:
         pos=Vector3(0,height,1500)
@@ -120,6 +123,7 @@ func configure(k:int,mode:int,w:int,clock:float,wh:float):
         airborne_time=20.
         actions.append("depart")
         engage(false)
+    shafts.setup(k,true,power)
 
 func tell(message:String,duration:=3.):
     notice=message
@@ -236,7 +240,15 @@ func physics(dt:float):
     wind=wind.lerp(target_wind,1.-exp(-dt*.78))
     if trip.active:
         trip.tick(self,dt)
-        if trip.locked(): return
+        if trip.locked():
+            shafts.step(self,dt)
+            return
+    if runup:
+        brakes=true
+        gas=gas if running else 0.
+        power=lerpf(power,maxf(.04,gas) if running else 0.,1.-exp(-dt*(.63 if gas>power else .92)))
+        shafts.step(self,dt)
+        return
     var turbulence:float=[.015,.205,.503,1.45,.03,.428][weather]
     var gust:=turbulence*(sin(time*1.81)+.61*sin(time*3.83)+.23*cos(time*7.74))
     var alpha:=clampf(agl()/16.,0.,1.)
@@ -268,12 +280,15 @@ func physics(dt:float):
         reverse=false
     var engine_target:=maxf(.04,gas) if running else 0.
     power=lerpf(power,engine_target,1.-exp(-dt*(.63 if gas>power else .92)))
+    shafts.step(self,dt)
     legs=move_toward(legs,float(gear),dt*.27)
     flap_amount=move_toward(flap_amount,flap/3.,dt*.225)
     spoiler_amount=move_toward(spoiler_amount,float(spoilers),dt*1.62)
     var density:=1.225*exp(-agl()/9300.)
     var q:=.5*density*maxf(speed*speed,1.)*area
     var thrust_acc:=power*(thrust/mass)*pow(density/1.225,.7)*clampf(1.-speed*.00138,.42,1.)
+    if not shafts.ready:
+        thrust_acc*=smoothstep(.06,.61,shafts.mean_core) if running else 0.
     var drag0:=.021+flap_amount*.046+legs*.017+spoiler_amount*.113
     var heading_vec:=Vector3(sin(hdg),0.,-cos(hdg))
     var rotation_speed:=approach_speed*1.024

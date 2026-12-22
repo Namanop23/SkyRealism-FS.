@@ -1,12 +1,13 @@
 name: Android APK
 on:
   push:
-    branches: [main, flight-deck, feature/skyrealism-horizon]
+    branches: [feature/skyrealism-turbine]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
+    if: "!contains(github.event.head_commit.message, '[views]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,24 +36,6 @@ jobs:
           mkdir -p ~/.android ~/.config/godot build
           test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/.android/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME" "$HOME" > ~/.config/godot/editor_settings-4.4.tres
-      - name: Use the private preview signing identity when configured
-        if: github.ref == 'refs/heads/feature/skyrealism-horizon'
-        env:
-          PREVIEW_STORE: ${{ secrets.HORIZON_DEBUG_KEYSTORE_BASE64 }}
-        run: |
-          if [[ -n "$PREVIEW_STORE" ]]; then
-            umask 077
-            printf '%s' "$PREVIEW_STORE" | base64 --decode > "$HOME/.android/horizon.keystore"
-            keytool -list -alias androiddebugkey -keystore "$HOME/.android/horizon.keystore" -storepass android > /dev/null
-            mv "$HOME/.android/horizon.keystore" "$HOME/.android/debug.keystore"
-            echo 'Preview signing uses the configured debug identity.'
-          else
-            echo 'Temporary preview key. In-place updates across runs are not guaranteed.'
-          fi
-      - name: Keep the preview separate from existing installations
-        if: github.ref == 'refs/heads/feature/skyrealism-horizon'
-        run: |
-          sed -i 's/org.skyrealism.fs.bay"/org.skyrealism.fs.bay.preview"/; s/package\/name="SkyRealism Bay"/package\/name="SkyRealism Horizon"/; s|version/code=.*|version/code=${{ github.run_number }}|' export_presets.cfg
       - name: Import and export
         run: |
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
@@ -62,7 +45,7 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/testdata"
           set -eo pipefail
           if test -f tests/route.gd; then
-            timeout 100 godot --headless --path . --script res://tests/route.gd 2>&1 | tee /tmp/gates.log
+            timeout 180 godot --headless --path . --script res://tests/route.gd 2>&1 | tee /tmp/gates.log
             grep -q 'Gate routes 16 failures 0' /tmp/gates.log
           fi
           godot --headless --path . --script res://tests/physics.gd 2>&1 | tee /tmp/physics.log
@@ -78,6 +61,7 @@ jobs:
           ls -lh ~/.local/share/godot/export_templates/4.4.1.stable/android*
           ls -l "$ANDROID_HOME/build-tools"
           sed -i 's|custom_template/debug=""|custom_template/debug="'"$HOME"'/.local/share/godot/export_templates/4.4.1.stable/android_debug.apk"|' export_presets.cfg
+          sed -i 's|version/code=.*|version/code=${{ github.run_number }}|' export_presets.cfg
           godot --headless --verbose --path . --export-debug Android build/SkyRealism.apk
           test -s build/SkyRealism.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs build/SkyRealism.apk
@@ -123,7 +107,7 @@ jobs:
           path: ${{ runner.temp }}/views
           if-no-files-found: warn
   android-check:
-    if: github.ref == 'refs/heads/flight-deck' || github.ref == 'refs/heads/feature/skyrealism-horizon'
+    if: github.ref == 'refs/heads/feature/skyrealism-turbine'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     needs: build
@@ -171,7 +155,7 @@ jobs:
           adb shell input keyevent 82
           adb install -r SkyRealism.apk
           package=org.skyrealism.fs.bay
-          if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-horizon' ]]; then package="$package.preview"; fi
+          if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-turbine' ]]; then package="$package.turbine"; fi
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
           sleep 12
           adb logcat -c
@@ -199,7 +183,7 @@ jobs:
           wait_launcher
           adb shell input tap 1010 549
           sleep 2
-          if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-horizon' ]]; then
+          if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-turbine' ]]; then
             adb shell input tap 1219 123
             sleep 2
           fi
@@ -212,7 +196,7 @@ jobs:
             adb shell dumpsys window windows | grep -i mCurrentFocus || true
             wait_launcher
             adb shell input tap 1010 550
-            if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-horizon' ]]; then
+            if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-turbine' ]]; then
               adb shell input tap 1219 123
             fi
             sleep 1

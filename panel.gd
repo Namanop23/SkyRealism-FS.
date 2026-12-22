@@ -125,7 +125,7 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("H O R I Z O N",x+250,55+y,15,AQUA,151,true)
+    label("T U R B I N E     /     0.8",x+239,55+y,14,AQUA,182,0,true)
     var gate:bool=root.mode==3
     label(("E W R     /     "+Trip.CODES[root.route]) if gate else "M E R I D I A N    B A Y",x,133+y,17,LIME,399,0,true)
     var right:=w-pad-313.
@@ -155,6 +155,7 @@ func desk():
     hit("credits",x+224,650+y,cw-216,57)
     label("Credits",x+227,675+y,18,MIST,cw-227,2)
     button("sound","Sound off" if root.radio.muted else "Sound on",w-pad-130.,30+y,130,49)
+    button("runup","Engine test",w-pad-211.,519+y,211,58,false,21)
     var posx:=w-pad-401.
     var stats:=[["SPAN","%.1f m"%root.plane.span],["LENGTH","%.1f m"%root.plane.body_length],["ENGINES","4" if root.airframe in [5,7] else "2"]]
     for row in stats:
@@ -249,7 +250,47 @@ func window_frame():
             var p:=Vector2(0 if sign_x==-1 else w,h*.5)
             draw_arc(p-Vector2(sign_x*430,0),506.-n,(-.83 if sign_x==1 else PI-.83),(.83 if sign_x==1 else PI+.83),64,c,26.,true)
 
+func engine_scope():
+    var unit:int=root.unit_index
+    var shafts=s.shafts
+    var tag:String=shafts.state(unit)
+    var ix:float=pad+16
+    var iy:float=185.
+    box(pad,iy,189.,167.,SHADE,12,Color("b7deef45"))
+    label("ENGINE   %02d"%(unit+1),ix,iy+20.,14,AQUA,122,0,true)
+    label(tag,ix,iy+51.,23,LIME if s.running else AMBER,157,0,true)
+    for i in 3:
+        var data:Array=["%.1f %%"%(shafts.n1[unit]*100.),"%.1f %%"%(shafts.n2[unit]*100.),"%d"%roundi(shafts.rpm(unit))]
+        label(["N1","N2","RPM"][i],ix,iy+85.+30*i,15,MIST,54)
+        label(data[i],ix+53,iy+85.+30*i,18,WHITE,103,2,true)
+    button("nextunit","Switch engine",pad,iy+178,189,49,false,17)
+
+func test_controls():
+    button("testback","Flight deck",pad,20,147,52,false,18)
+    button("sound","Sound off" if root.radio.muted else "Sound on",w-pad-131,20,131,52,false,17)
+    centre(Jet.FLEET[root.airframe][0]+"     /     ENGINE TEST",mid,45,20,WHITE,540,true)
+    if root.screen!="": return
+    engine_scope()
+    for i in 3:
+        var index:int=[10,11,1][i]
+        button("view"+str(index),["Intake","Exhaust","Cockpit"][i],mid-233+i*158,83,148,47,s.camera==index,17)
+    button("engine","Shut down" if s.running else "Start engines",pad,h-86,194,61,not s.running,19)
+    button("idle","Idle",mid-166,h-86,139,61,s.running and s.gas<.01)
+    button("full","Full thrust",mid-19,h-86,185,61,s.running and s.gas>.99)
+    button("release","Take off" if s.shafts.ready and s.running else "Brakes held",w-pad-193,h-86,193,61,s.shafts.ready and s.running)
+    if not s.shafts.ready or not s.running: buttons.erase("release")
+    if not s.running: buttons.erase("full")
+    if s.camera in [10,11]:
+        var hint:="Drag across the engine to look around" if s.running else "Tap Start engines to begin"
+        box(mid-204,h-142,408,40,SHADE,10)
+        centre(hint,mid,h-122,16,WHITE,392)
+    throttle()
+    if not s.running: buttons.erase("power")
+
 func hud():
+    if s.runup:
+        test_controls()
+        return
     var speed:float=s.speed*1.943844
     var hdg:=roundi(fposmod(rad_to_deg(s.hdg),360.))%360
     var top:=15.
@@ -293,6 +334,7 @@ func hud():
             line(p+Vector2(13*d,0),p+Vector2(41*d,0),WHITE,2.1)
             line(p+Vector2(13*d,0),p+Vector2(13*d,7),WHITE,2.)
         draw_circle(p,3.,LIME)
+    if s.camera in [10,11] and not root.map_visible: engine_scope()
     if s.camera==4: centre("Drag to orbit",mid,160,17,WHITE)
     if s.status==4 and s.camera in [0,1] and not s.ground:
         var p:=Vector2(mid,h*.386)
@@ -303,19 +345,7 @@ func hud():
         draw_circle(p+Vector2(123,glideslope),6.,Color("ef81ff"))
         draw_circle(p+Vector2(clampf(-s.pos.x,-60.,60.),75),6.,Color("ef81ff"))
     stick=Vector2(pad+99,h-190)
-    power=Vector2(w-pad-58.,h-222)
-    box(power.x-49,power.y-147,98,297,Color("081a29b4"),21,Color("aad9ee66"))
-    centre("THR",power.x,power.y-121,16,MIST,70,true)
-    line(power-Vector2(0,92),power+Vector2(0,90),Color("ccdef368"),6.)
-    var yy:float=power.y+90.-182.*s.gas
-    line(Vector2(power.x,power.y+90),Vector2(power.x,yy),LIME,6.)
-    for k in 6:
-        var pos:=power+Vector2(23,90.-k*36.4)
-        line(pos,pos+Vector2(7,0),MIST,1.)
-    box(power.x-35,yy-16,70,32,WHITE,8)
-    line(Vector2(power.x-18,yy),Vector2(power.x+18,yy),GREY,3.)
-    centre("%d%%"%roundi(s.gas*100.),power.x,power.y+124,21,WHITE,96,true)
-    hit("power",power.x-62,power.y-120,124,240)
+    throttle()
     draw_circle(stick,97,Color("00152866"))
     draw_arc(stick,96,0,TAU,68,Color("d3f7ff91"),2.,true)
     line(stick-Vector2(0,79),stick+Vector2(0,79),Color("ffeedd69"),1.65)
@@ -345,7 +375,7 @@ func clock_text():
 func popover(page:String):
     var x:=w-pad-420
     var y:=88.
-    var bh:=464 if page in ["ap","systems","cam"] else 334
+    var bh:=526 if page=="cam" else (464 if page in ["ap","systems"] else 334)
     box(x,y,420,bh,Color("071522f8"),16,GREY)
     label({"cam":"Camera","ap":"Autopilot","atc":"Bay radio","systems":"Systems"}[page],x+20,y+36,24,WHITE,251,0,true)
     button("back","Close",x+308,y+12,96,46)
@@ -374,7 +404,7 @@ func popover(page:String):
     elif page=="cam":
         for i in Flight.VIEWS.size():
             button("view"+str(i),Flight.VIEWS[i],x+16+(i%2)*197,y+78+floori(i/2.)*62.,189,54,s.camera==i)
-        button("hud","Hide controls",x+16,y+396,386,50)
+        button("hud","Hide controls",x+16,y+458,386,50)
     elif page=="atc":
         var choices:=[["clear","Takeoff" if s.ground else "Landing"],["wx","Weather"],["traffic","Traffic"],["ack","Read back"],["around","Go around"],["say","Say again"]]
         for i in 6:
@@ -428,7 +458,7 @@ func sheet(page:String):
             label(lines[i][1],x+32,y+152+i*57,19,WHITE,700)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Horizon   /   Preview","Original models and simulated airfields. For entertainment only."],
+            ["SkyRealism Turbine   /   0.8.0","Original models and simulated airfields. For entertainment only."],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
@@ -464,6 +494,9 @@ func press(id:int,p:Vector2):
             held[id]="deck/"+key
             startpos[id]=p
             return
+    if root.in_flight and root.screen=="" and root.s.camera in [10,11]:
+        held[id]="engine_look"
+        startpos[id]=p
     if root.in_flight and root.screen=="" and root.s.camera==4:
         held[id]="orbit"
         startpos[id]=p
@@ -496,6 +529,9 @@ func drag(id:int,p:Vector2):
             sim.gas=clampf((power.y+90.-p.y)/182.,0.,1.)
             if sim.gas>.12: sim.reverse=false
         "left","right": sim.yaw=-1. if held[id]=="left" else 1.
+        "engine_look":
+            root.intake_angle=clampf(root.intake_angle+(p.x-startpos[id].x)*.0028,-.38,1.54)
+            startpos[id]=p
         "orbit":
             root.orbit.x-=(p.x-startpos[id].x)*.006
             root.orbit.y=clampf(root.orbit.y+(p.y-startpos[id].y)*.006,-1.13,1.27)
@@ -515,7 +551,7 @@ func release(id:int,p:Vector2):
     match key:
         "stick": root.s.stick=Vector2.ZERO
         "left","right": root.s.yaw=0.
-        "power","orbit": pass
+        "power","orbit","engine_look": pass
         _:
             if buttons.has(key) and buttons[key].grow(10.).has_point(p):
                 root.act(key.trim_suffix("body"))
@@ -533,3 +569,18 @@ func _input(event):
     elif event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
         root._notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 
+
+func throttle():
+    power=Vector2(w-pad-58.,h-222)
+    box(power.x-49,power.y-147,98,297,Color("081a29b4"),21,Color("aad9ee66"))
+    centre("THR",power.x,power.y-121,16,MIST,70,true)
+    line(power-Vector2(0,92),power+Vector2(0,90),Color("ccdef368"),6.)
+    var yy:float=power.y+90.-182.*s.gas
+    line(Vector2(power.x,power.y+90),Vector2(power.x,yy),LIME,6.)
+    for k in 6:
+        var pos:=power+Vector2(23,90.-k*36.4)
+        line(pos,pos+Vector2(7,0),MIST,1.)
+    box(power.x-35,yy-16,70,32,WHITE,8)
+    line(Vector2(power.x-18,yy),Vector2(power.x+18,yy),GREY,3.)
+    centre("%d%%"%roundi(s.gas*100.),power.x,power.y+124,21,WHITE,96,true)
+    hit("power",power.x-62,power.y-120,124,240)

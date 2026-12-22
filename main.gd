@@ -31,6 +31,8 @@ var hour:=2
 var mode:=0
 var in_flight:=false
 var t:=0.
+var unit_index:=0
+var intake_angle:=.31
 var orbit:=Vector2(-2.24,.22)
 var flyby_set:=false
 var map_visible:=false
@@ -124,17 +126,30 @@ func open_desk():
     s.legs=0
     s.flap_amount=0
     s.power=.73
+    s.shafts.setup(airframe,true,.73)
     world.tick(s,0)
     position_camera(0.)
 
-func start():
+func start(test_engines:=false):
     make_jet()
     panel.release_all()
     screen=""
     in_flight=true
     s=Flight.new()
-    s.configure(airframe,mode,weather,HOURS[hour],plane.wheel_height)
-    if mode==3:
+    unit_index=0
+    intake_angle=.31
+    s.configure(airframe,0 if test_engines else mode,weather,HOURS[hour],plane.wheel_height)
+    if test_engines:
+        s.runup=true
+        s.running=false
+        s.reverse=false
+        s.power=0.
+        s.brakes=true
+        s.camera=10
+        s.actions.clear()
+        s.shafts.setup(airframe,false,0.)
+        map_visible=false
+    elif mode==3:
         s.trip.begin(s,route,plane.body_length,airframe==6 or plane.scheme=="UPS")
         print("SkyRealism gate start EWR to ",Journey.CODES[route])
         orbit=Vector2(-.91,.278)
@@ -175,7 +190,7 @@ func _notification(what):
 
 func _physics_process(dt):
     if not in_flight or halted(): return
-    if tilt and not panel.stick_active() and not s.trip.locked() and not s.trip.assisted:
+    if not s.runup and tilt and not panel.stick_active() and not s.trip.locked() and not s.trip.assisted:
         var acc:=Input.get_accelerometer()
         var cmd:=Vector2(acc.x-trim.x,trim.z-acc.z)*.25
         if cmd.length()<.108: cmd=Vector2.ZERO
@@ -271,6 +286,17 @@ func position_camera(dt:float):
             else:
                 view.position=s.pos+b*Vector3(.728*span,.096*span,-.904*length)
                 view.look_at(s.pos+b*Vector3(0,0,-.055*length))
+        10,11:
+            view.near=.087
+            var unit=plane.fans[unit_index]
+            var u:float=plane.eng
+            var sig:=signf(unit.position.x)
+            var forward:bool=s.camera==10
+            var aim:Vector3=unit.position+Vector3.BACK*u*(-1.1 if forward else .81)
+            var offset:=Vector3(sig*intake_angle,.089,-1. if forward else 1.).normalized()
+            view.fov=36.4 if forward else 43.5
+            view.position=s.pos+b*(aim+offset*u*(4.19 if forward else 4.42))
+            view.look_at(s.pos+b*(aim+Vector3(sig*-.11,.0,0.)*u),b.y)
         9:
             view.position=Vector3(-174,67,597)
             view.fov=clampf(rad_to_deg(2*atan(.71*span/maxf(10.,view.position.distance_to(s.pos)))),3.2,55.)
@@ -296,6 +322,8 @@ func position_camera(dt:float):
             view.look_at(s.pos)
 
 func act(key:String):
+    if in_flight and s.runup and key in ["brk","rev","gear","hold","ils","flap","spoiler"]:
+        return
     if in_flight and s.trip.active:
         if key=="journey":
             s.trip.command(s)
@@ -353,6 +381,21 @@ func act(key:String):
             hour=(hour+1)%4
             s.hour=HOURS[hour]
         "start": start()
+        "runup": start(true)
+        "nextunit":
+            unit_index=(unit_index+1)%plane.fans.size()
+            position_camera(0.)
+        "idle":
+            s.gas=0.
+        "full":
+            if s.running: s.gas=1.
+        "release":
+            if s.runup and s.shafts.ready and s.running:
+                s.runup=false
+                s.brakes=false
+                s.actions.append("delivery")
+                act("view0")
+        "testback": open_desk()
         "menu": open_desk()
         "pause","help","credits","conditions","atc","ap","cam","systems":
             switch_page("" if screen==key else key)
@@ -372,7 +415,7 @@ func act(key:String):
                 s.running=not s.running
                 s.gas=0.
                 s.reverse=false
-                s.brakes=not s.running
+                s.brakes=s.runup or not s.running
                 s.tell("Engine start" if s.running else "Engines off")
             else:
                 s.tell("Stop on the ground first")
@@ -423,7 +466,7 @@ func act(key:String):
             switch_page("")
         _:
             if key.begins_with("view"):
-                s.camera=int(key.right(1))
+                s.camera=clampi(int(key.substr(4)),0,Flight.VIEWS.size()-1)
                 flyby_set=false
                 switch_page("")
                 position_camera(0.)

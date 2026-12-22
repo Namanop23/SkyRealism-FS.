@@ -65,6 +65,7 @@ var door_home:=Vector3.ZERO
 var fin_height:float
 
 func finish_light(zenith:Color,horizon:Color,dir:Vector3,sun:Color,day:float,wet:bool):
+    for unit in fans: unit.illuminate(day,zenith,horizon,dir,sun)
     lacquer.set_shader_parameter("sky_top",zenith)
     lacquer.set_shader_parameter("sky_rim",horizon)
     lacquer.set_shader_parameter("sun_dir",dir)
@@ -413,36 +414,21 @@ func movable(a:Vector3,b:Vector3,w:float,h:float,collection:Array):
 func turbine(side:float,ratio:float,z:float):
     var P:=Vector3(side*span*.5*ratio,-wheel_height+eng+.73 + (r*.45 if ratio>.5 else 0.),body_length*z)
     var u:=eng
-    var sections:=[[1.62,.055],[1.34,.274],[1.06,.383],[1.07,.675],[.7,.705],[.665,.898],[.24,.972],[-1.385,1.],[-1.55,.917],[-1.546,.867],[-1.14,.825],[-1.13,.10],[-1.51,.018]]
-    var rings:=[]
-    for v in sections: rings.append([v[0]*u,v[1]*u,0.,v[1]*u])
-    loft(P,rings,48 if fine else 12,[STEEL,BLACK,BLACK,Color("455267"),GLASS,colors[5],colors[5],STEEL,WHITE,BLACK,GLASS,STEEL])
-    body.beam(P+Vector3(0,.62*u,-.69*u),P+Vector3(0,u*1.45,u*1.28),u*.4,u*.62,STEEL)
+    # Keep a lightweight sealed nacelle for traffic and parked aircraft.
     if fine:
-        for j in 40:
-            var v:=Vector3(cos(TAU*j/40.),sin(TAU*j/40.),0.)
-            var w:=Vector3(cos(TAU*(j+1)/40.),sin(TAU*(j+1)/40.),0.)
-            var radius:=.995*u
-            var f:=P+Vector3.FORWARD*.88*u
-            body.quad(f+v*radius,f+w*radius,f+w*radius+Vector3.BACK*.022,f+v*radius+Vector3.BACK*.022,Color("697277"),v)
-            if kind==2:
-                var end:=P+Vector3.BACK*.66*u
-                var tip:=end+(v+w)*.423*u+Vector3.BACK*.204*u
-                body.quad(end+v*u*.9,end+w*u*.9,tip,tip,colors[5],v)
-
+        var assembly=preload("res://turbofan.gd").new()
+        add_child(assembly)
+        assembly.build(self,P)
+        fans.append(assembly)
+    else:
+        var rings:=[]
+        for v in [[1.62,.055],[1.06,.383],[.665,.898],[.24,.972],[-1.385,1.],[-1.55,.917],[-1.546,.867],[-1.14,.825],[-1.13,.001]]:
+            rings.append([v[0]*u,v[1]*u,0.,v[1]*u])
+        loft(P,rings,16,[STEEL,BLACK,colors[5],colors[5],STEEL,WHITE,BLACK,BLACK])
+    body.beam(P+Vector3(0,.69*u,-.62*u),P+Vector3(0,u*1.45,u*1.28),u*.35,u*.49,STEEL)
     if fine:
-        var g:=Geo.new()
-        for i in 20:
-            var a:=TAU*i/20.
-            var root_v:=Vector3(cos(a),sin(a),0)*u*.155
-            var tip:=Vector3(cos(a+.33),sin(a+.33),0)*u*.82
-            var trailing:=Vector3(cos(a+.585),sin(a+.585),.044)*u*.817
-            var base:=Vector3(cos(a+.275),sin(a+.275),.02)*u*.154
-            g.quad(root_v,tip,trailing,base,Color("38414a"),Vector3(0.,.35,-.9))
-            g.beam(root_v,tip,u*.014,u*.011,Color("93a3ac"))
-        var fan:=g.finish(self)
-        fan.position=P+Vector3.FORWARD*1.202*u
-        fans.append(fan)
+        body.oval(P+Vector3(0,1.003*u,.014),Vector3(.197*u,.245*u,.85*u),Color("a2aab1"),20,10)
+        body.beam(P+Vector3(0,.89*u,-.4*u),Vector3(P.x,-r*.24,P.z+1.24*u),u*.275,u*.39,WHITE)
 
 func marker(pos:Vector3,c:Color,flash:bool):
     var light:=MeshInstance3D.new()
@@ -503,6 +489,6 @@ func animate(dt:float,sim):
     for f in spoilers: f.rotation.x=-sim.spoiler_amount*.84
     for f in elevators: f.rotation.x=-sim.stick.y*.38
     for f in ailerons: f.rotation.x=signf(f.position.x)*sim.stick.x*-.38
-    for f in fans: f.rotate_z(dt*((3. if sim.running else 0.)+sim.power*90.))
+    for i in fans.size(): fans[i].update(sim.shafts,i,dt)
     for f in nav: f.visible=sim.beacon and fmod(sim.time,1.29)<.114
     for f in steady: f.visible=sim.beacon
