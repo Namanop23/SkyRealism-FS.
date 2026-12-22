@@ -137,7 +137,7 @@ func start(test_engines:=false):
     in_flight=true
     s=Flight.new()
     unit_index=0
-    intake_angle=.31
+    intake_angle=.17
     s.configure(airframe,0 if test_engines else mode,weather,HOURS[hour],plane.wheel_height)
     if test_engines:
         print("SkyRealism engine test")
@@ -171,6 +171,7 @@ func start(test_engines:=false):
 
 func switch_page(page:String):
     panel.release_all()
+    panel.focus_display=-1
     screen=page
     if in_flight:
         for p in radio.get_children(): p.stream_paused=halted()
@@ -213,7 +214,9 @@ func _physics_process(dt):
 func _process(dt):
     if halted(): return
     t+=dt
-    if not in_flight: s.time=t
+    if not in_flight:
+        s.time=t
+        s.shafts.step(s,dt)
     world.tick(s,dt)
     position_camera(dt)
     redraw_time+=dt
@@ -265,6 +268,7 @@ func position_camera(dt:float):
                 deck=Deck.new()
                 view.add_child(deck)
                 deck.build(airframe,view)
+            deck.position.y=.092 if s.camera==1 and show_hud else 0.
             deck.tick(s)
             view.position=s.pos+b*Vector3(-.41*radius,radius*.443,-.397*length)+a*.21
             view.basis=b*Basis(Vector3.RIGHT,-.695 if s.camera==8 else -.095)
@@ -297,7 +301,7 @@ func position_camera(dt:float):
             var forward:bool=s.camera==10
             var aim:Vector3=unit.position+Vector3.BACK*u*(-1.1 if forward else .81)
             var offset:=Vector3(sig*intake_angle,.064 if forward else -.139,-1. if forward else 1.).normalized()
-            view.fov=44.8 if s.runup and forward else (35.1 if forward else 39.8)
+            view.fov=40.5 if s.runup and forward else (33.4 if forward else 39.8)
             view.position=s.pos+b*(aim+offset*u*(4.19 if forward else 4.42))
             view.look_at(s.pos+b*(aim+Vector3(sig*-.11,.0,0.)*u),b.y)
         9:

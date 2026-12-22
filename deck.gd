@@ -2,10 +2,10 @@ extends Node3D
 const Geo=preload("res://geometry.gd")
 const Instruments=preload("res://avionics.gd")
 const Jet=preload("res://jet.gd")
-const INK=Color("0e1319")
-const PLATE=Color("222c34")
+const INK=Color("11161d")
+const PLATE=Color("30393e")
 const EDGE=Color("646e72")
-const CAP=Color("9da7ac")
+const CAP=Color("b2b5ad")
 const WHITE=Color("dee5e3")
 const GOLD=Color("ffbf62")
 const GREEN=Color("77ffae")
@@ -28,6 +28,55 @@ var prime_frames:=3
 var last_power:=false
 var trim:=Geo.new()
 var camera:Camera3D
+var clock_label:Label3D
+var flight_label:Label3D
+var status:=[]
+var lcd:MeshInstance3D
+var screen_width:=0.
+
+func screw(x:float,y:float,z:float):
+    var p:=Vector3(x,y,z)
+    trim.oval(p,Vector3(.0055,.0055,.0022),Color("889298"),8,3)
+    trim.box(p+Vector3.BACK*.0022,Vector3(.0075,.00165,.0007),INK,Basis(Vector3.BACK,x*59.+y*131.))
+
+func vent(x:float,y:float,z:float,w:float):
+    box(trim,Vector3(x,y,z),Vector3(w,.062,.018),INK)
+    for n in 6:
+        trim.box(Vector3(x,y-.022+n*.009,z+.013),Vector3(w-.014,.003,.008),Color("41494b"))
+
+func plate(x:float,y:float,z:float,w:float,h:float,paint:Color):
+    trim.box(Vector3(x,y,z-.006),Vector3(w+.006,h+.006,.009),INK)
+    trim.box(Vector3(x,y,z),Vector3(w,h,.012),paint)
+    for sx in [-1.,1.]:
+        for sy in [-1.,1.]: screw(x+sx*(w*.5-.0095),y+sy*(h*.5-.0095),z+.0065)
+
+func status_bank(x:float,y:float):
+    plate(x,y,-.964,.196,.258,panel_color.darkened(.26))
+    label("LDG GEAR",Vector3(x,y+.102,-.952),.015)
+    for k in 3:
+        var p:=Vector3(x+(k-1)*.051,y+.057+(.024 if k==1 else 0.),-.954)
+        box(trim,p,Vector3(.045,.028,.009),INK)
+        var light=label(["L","N","R"][k],p+Vector3.BACK*.008,.018,GREEN)
+        status.append(light)
+    label("SPEED BRK     PARK",Vector3(x,y+.007,-.952),.013)
+    for k in 2:
+        var p:=Vector3(x+(k-.5)*.086,y-.022,-.954)
+        box(trim,p,Vector3(.074,.026,.009),INK)
+        status.append(label("SPLR" if not k else "BRK",p+Vector3.BACK*.008,.016,GOLD))
+    vent(x,y-.076,-.953,.14)
+
+func build_clock(x:float,y:float):
+    plate(x,y,-.964,.195,.258,panel_color.darkened(.18))
+    box(trim,Vector3(x,y+.021,-.951),Vector3(.159,.151,.014),INK)
+    label("LOCAL   TIME",Vector3(x,y+.075,-.94),.013)
+    clock_label=label("",Vector3(x,y+.047,-.94),.026,Color("dff7ff"))
+    label("ELAPSED",Vector3(x,y+.011,-.94),.013)
+    flight_label=label("",Vector3(x,y-.023,-.94),.025,GREEN)
+    for k in 3:
+        var pt:=Vector3(x+(k-1)*.051,y-.082,-.95)
+        trim.oval(pt,Vector3(.016,.016,.007),INK,16,4)
+        trim.oval(pt+Vector3.BACK*.006,Vector3(.011,.011,.003),Color("555c60"),16,4)
+
 
 func label(t:String,p:Vector3,fs:=.02,c:=WHITE):
     var strut:=Label3D.new()
@@ -51,15 +100,26 @@ func box(g,p:Vector3,sz:Vector3,c:Color):
 
 func knob(key:String,p:Vector3):
     var g:=Geo.new()
-    for i in 24:
-        var a:=TAU*i/24.
-        var b:=TAU*(i+1)/24.
-        var u:=Vector3(cos(a),sin(a),0)*.031
-        var v:=Vector3(cos(b),sin(b),0)*.031
-        g.quad(u,v,v+Vector3.FORWARD*.032,u+Vector3.FORWARD*.032,CAP if i%2 else EDGE)
-        g.quad(u,v,v*.79,u*.79,Color("788386") if i%2 else CAP,Vector3.BACK)
-        g.quad(u*.79,v*.79,Vector3.ZERO,Vector3.ZERO,WHITE,Vector3.BACK)
-    g.box(Vector3(0,.018,.003),Vector3(.006,.024,.005),PLATE)
+    # A recessed ring, fixed scale and three bands of knurling.
+    trim.oval(p-Vector3.BACK*.027,Vector3(.041,.041,.008),INK,32,6)
+    for i in 17:
+        var angle:=(-.78+i*.0975)*PI
+        var base:=Vector3(sin(angle),cos(angle),0.)
+        var mark:=p+base*.045-Vector3.BACK*.024
+        trim.box(mark,Vector3(.00155,.004+.004*float(i%4==0),.001),WHITE,Basis(Vector3.BACK,-angle))
+    for i in 48:
+        var a:=TAU*i/48.
+        var b:=TAU*(i+1)/48.
+        var u:=Vector3(cos(a),sin(a),0)*.03
+        var v:=Vector3(cos(b),sin(b),0)*.03
+        var shade:=.62+.30*(.5+.5*sin(a))
+        var rim_color:=CAP*shade if i%2 else EDGE*shade
+        g.quad(u,v,v+Vector3.FORWARD*.032,u+Vector3.FORWARD*.032,rim_color)
+        var uf:=u*.82+Vector3.BACK*.003
+        var vf:=v*.82+Vector3.BACK*.003
+        g.quad(u,v,vf,uf,CAP*shade,Vector3.BACK)
+        g.quad(uf,vf,Vector3.BACK*.003,Vector3.BACK*.003,Color("c8c7bc") if airbus else Color("aaa89f"),Vector3.BACK)
+    g.box(Vector3(0,.015,.005),Vector3(.004,.018,.003),INK)
     var obj=g.finish(self,false,false)
     obj.position=p
     knobs[key]=obj
@@ -117,7 +177,26 @@ func build(index:int,cam:Camera3D):
         for j in 8:
             trim.box(Vector3(side*(.411+j*.061),-.525,-1.007),Vector3(.02,.023,.028),INK)
     box(trim,Vector3(0,-.46,-1.09),Vector3(2.5,.78,.14),panel_color.darkened(.17))
-    box(trim,Vector3(0,-.077,-1.025),Vector3(1.98,.045,.227),INK)
+    # Padded glare shield, rolled lip and recessed brow.
+    box(trim,Vector3(0,-.079,-1.025),Vector3(1.98,.039,.227),INK)
+    for j in 7:
+        var a:=float(j)/6.*PI*.87-.27
+        trim.box(Vector3(0,-.077+cos(a)*.019,-.908+sin(a)*.019),Vector3(1.735,.007,.013),Color("222932").lightened(.016*cos(a)),Basis(Vector3.RIGHT,a))
+    for side in [-1.,1.]:
+        var near:=Vector3(side*.877,-.078,-.899)
+        var far:=Vector3(side*1.474,-.211,-.736)
+        trim.beam(near,far,.082,.061,Color("1a2027"))
+        trim.beam(near+Vector3.UP*.022,far+Vector3.UP*.022,.088,.009,Color("44494a"))
+        # Parked wiper arms follow the bottom edge of the windshield.
+        var pivot:=Vector3(side*.61,-.017,-1.206)
+        var elbow:=Vector3(side*.378,.032,-1.19)
+        trim.beam(pivot,elbow,.009,.01,INK)
+        trim.oval(pivot,Vector3(.022,.018,.016),PLATE)
+        trim.beam(elbow+Vector3.LEFT*.168,elbow+Vector3.RIGHT*.168,.013,.006,INK)
+        trim.beam(elbow+Vector3.LEFT*.105+Vector3.UP*.012,elbow+Vector3.RIGHT*.105+Vector3.UP*.012,.007,.004,PLATE)
+        trim.beam(elbow+Vector3.LEFT*.097,elbow+Vector3.UP*.012,.004,.004,INK)
+        trim.beam(elbow+Vector3.RIGHT*.097,elbow+Vector3.UP*.012,.004,.004,INK)
+
     box(trim,Vector3(0,-.047,-1.11),Vector3(2.58,.038,.143),PLATE)
     box(trim,Vector3(0,.692,-1.026),Vector3(2.73,.26,.32),panel_color)
     box(trim,Vector3(0,.522,-1.016),Vector3(1.91,.095,.2),PLATE)
@@ -126,6 +205,11 @@ func build(index:int,cam:Camera3D):
         var b:=Vector3(side*(post-.105),.555,-.915)
         trim.beam(a,b,.119,.147,INK)
         trim.beam(a+Vector3.BACK*.058,b+Vector3.BACK*.058,.08,.12,panel_color)
+        for offset in [-1.,1.]:
+            var edge:=Vector3(side*.046*offset,0,.119)
+            trim.beam(a+edge,b+edge,.009,.012,Color("242931"))
+            edge+=Vector3(side*.011*offset,0,-.016)
+            trim.beam(a+edge,b+edge,.012,.018,Color("0e171c"))
         for n in 4:
             trim.oval(a.lerp(b,(n+.42)/4.)+Vector3.BACK*.122,Vector3(.007,.007,.004),CAP,6,3)
         var x:float=side*w
@@ -134,7 +218,18 @@ func build(index:int,cam:Camera3D):
             trim.box(Vector3(x+i*side*.022,-.154,-1.),Vector3(.013,.089,.056),INK)
         for n in 3:
             box(trim,Vector3((.17+n*.134)*side,.516,-.899),Vector3(.092,.013,.012),EDGE)
-    box(trim,Vector3(0,-.151,-.989),Vector3(1.532,.146,.073),panel_color.lightened(.03))
+    box(trim,Vector3(0,-.151,-.989),Vector3(1.697,.146,.073),panel_color.darkened(.34))
+    for h in [-1.,1.]:
+        plate(h*.609,-.151,-.956,.398,.125,panel_color.darkened(.08))
+        vent(.90*h,-.165,-.927,.132)
+        label("EFIS" if h<0. else ("AUTO FLT" if airbus else "AFDS"),Vector3(h*.58,-.192,-.943),.012)
+    for idx in 3: plate((idx-1)*.271,-.15,-.958,.265,.13,panel_color)
+    for side in [-1.,1.]:
+        for j in 4:
+            var pos:=Vector3(side*(.814+j*.062),-.143,-.988)
+            box(trim,pos,Vector3(.047,.046,.024),INK)
+            trim.box(pos+Vector3(0,.008,.014),Vector3(.029,.005,.004),EDGE)
+
     for i in 3:
         var x:float=(i-1)*.271
         var mode:String=["s","h","a"][i]
@@ -149,18 +244,20 @@ func build(index:int,cam:Camera3D):
     keycap("wipe","WIPER",-.698,-.144,-.944)
     keycap("gear","GEAR",.698,-.144,-.944)
     # LCD shrouds share a viewport. Its update frequency is decoupled from physics.
-    viewport.size=Vector2i(1080,300)
+    viewport.size=Vector2i(1620,450)
     viewport.disable_3d=true
     viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
     add_child(viewport)
     viewport.add_child(instruments)
     instruments.size=Vector2(1080,300)
+    instruments.scale=Vector2(1.5,1.5)
     instruments.model=serial
     instruments.family=airbus
     instruments.engines=engines
-    var lcd:=MeshInstance3D.new()
+    lcd=MeshInstance3D.new()
     var mesh:=QuadMesh.new()
     var width:=1.14 if modern else 1.062
+    screen_width=width
     mesh.size=Vector2(width,width/3.6)
     lcd.mesh=mesh
     var glass:=StandardMaterial3D.new()
@@ -173,18 +270,31 @@ func build(index:int,cam:Camera3D):
     lcd.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(lcd)
     box(trim,Vector3(0,-.398,-1.009),Vector3(width+.083,.363,.033),INK)
+    # Recessed flight displays with separate rails and cover glass.
     for n in 4:
         var x:float=(n-1.5)*width/3.
-        box(trim,Vector3(x,-.394,-.962),Vector3(.024,.336,.022),PLATE)
-        for j in 7: box(trim,Vector3(x,-.255-j*.046,-.944),Vector3(.012,.021,.011),EDGE)
-    label(serial+"    /    "+("FCU" if airbus else "MCP"),Vector3(-.716,-.258,-.952),.022)
+        box(trim,Vector3(x,-.394,-.963),Vector3(.026,.343,.033),INK)
+        for side in [-1.,1.]:
+            trim.box(Vector3(x+side*.012,-.396,-.951),Vector3(.003,.329,.006),Color("484f52"))
+            screw(x,-.396+side*.150,-.943)
+        for j in 5:
+            var p:=Vector3(x,-.29-j*.054,-.941)
+            trim.box(p,Vector3(.012,.023,.007),Color("32393c"))
+            trim.box(p+Vector3.BACK*.004,Vector3(.007,.0018,.0012),Color("737778"))
+    for n in 3:
+        var x:float=(n-1)*width/3.
+        for side in [-1.,1.]:
+            var y:float=-.396+side*(width/7.2+.003)
+            box(trim,Vector3(x,y,-.956),Vector3(width/3.-.021,.014,.026),INK)
+        for k in 4: screw(x+float(k-1.5)*.074,-.224,-.951)
+    var outboard:=width*.5+.13
+    build_clock(-outboard,-.408)
+    status_bank(outboard,-.408)
+    label(serial+"    /    "+("FCU" if airbus else "MCP"),Vector3(-outboard,-.253,-.946),.019)
+    label("LDG     /     BRAKES",Vector3(outboard,-.253,-.946),.016)
     for side in [-1.,1.]:
-        for j in 3:
-            for n in 3:
-                var p:=Vector3((.637+j*.071)*side,-.327-n*.091,-.975)
-                box(trim,p,Vector3(.057,.066,.031),PLATE)
-                trim.oval(p+Vector3.BACK*.022,Vector3(.011,.011,.009),CAP,8,4)
-                trim.box(p+Vector3(0,.019,.017),Vector3(.019,.004,.007),EDGE)
+        for n in 2:
+            vent(side*(outboard+.217),-.32-.104*n,-.947,.171)
     # Centre pedestal. The console camera brings the levers into reach.
     box(trim,Vector3(0,-.771,-.806),Vector3(1.48,.415,.264),panel_color.darkened(.21))
     # Recessed throttle detents, panel seams and screw heads.
@@ -256,7 +366,16 @@ func tick(s):
     instruments.queue_redraw()
     viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
     var on:bool=s.trip.battery
-    finish.set_shader_parameter("daylight",smoothstep(-.21,.31,sin((s.hour-6.)*PI/12.)))
+    var day:=smoothstep(-.21,.31,sin((s.hour-6.)*PI/12.))
+    finish.set_shader_parameter("daylight",day)
+    finish.set_shader_parameter("azimuth",(s.hour-12.)*PI/12.+s.hdg)
+    clock_label.text="%02d:%02d:%02d"%[int(s.hour),int(s.hour*60.)%60,int(s.hour*3600.)%60] if on else ""
+    flight_label.text="%02d:%02d"%[int(s.time/60.)%100,int(s.time)%60] if on else ""
+    for i in 3:
+        status[i].visible=on and s.legs>.01
+        status[i].modulate=GREEN if s.legs>.99 else GOLD
+    status[3].visible=on and s.spoilers
+    status[4].visible=on and s.brakes
     finish.set_shader_parameter("power",float(on))
     for i in 3: data[i].text=(["%03d"%s.spd_sel,"%03d"%s.hdg_sel,"%05d"%s.alt_sel][i] if on else "")
     knobs.h.rotation.z=-deg_to_rad(s.hdg_sel)
@@ -283,3 +402,12 @@ func pick(p:Vector2)->String:
             result=key
             best=e
     return result
+
+func screen_at(point:Vector2)->int:
+    if not visible or not lcd: return -1
+    var local_origin:=lcd.to_local(camera.global_position)
+    var local_ray:=lcd.global_basis.inverse()*camera.project_ray_normal(point)
+    if local_ray.z>=-.0001: return -1
+    var hit:=local_origin-local_ray*(local_origin.z/local_ray.z)
+    if absf(hit.y)>screen_width/7.2 or absf(hit.x)>=screen_width*.5: return -1
+    return clampi(floori((hit.x/screen_width+.5)*3.),0,2)

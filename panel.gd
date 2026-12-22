@@ -13,6 +13,7 @@ const RED=Color("ff755d")
 const GREY=Color("24394b")
 const SHADE=Color("071525db")
 var root
+var focus_display:=-1
 var s
 var w:=1280.
 var h:=720.
@@ -106,7 +107,9 @@ func _draw():
         precipitation()
         if s.camera in [2,3]: window_frame()
         if root.show_hud: hud()
-        elif root.screen=="": button("hud","HUD",pad,18,75,44)
+        if s.camera not in [1,8] or root.screen!="": focus_display=-1
+        if focus_display>=0 and root.deck: expanded_screen()
+        elif not root.show_hud and root.screen=="": button("hud","HUD",pad,18,75,44)
     if root.screen not in ["desk",""]:
         var page:String=root.screen
         buttons.clear()
@@ -117,6 +120,18 @@ func _draw():
             draw_rect(Rect2(0,0,w,h),Color("03101cc7"))
             sheet(page)
 
+func expanded_screen():
+    var bw:=minf(w-500.,(h-225.)*1.2)
+    var bh:=bw/1.2
+    var area:=Rect2(mid-bw*.5,(h-bh)*.5+10.,bw,bh)
+    var page:int=focus_display
+    var atlas:Texture2D=root.deck.viewport.get_texture()
+    var cell:=Vector2(atlas.get_width()/3.,atlas.get_height())
+    box(area.position.x-10,area.position.y-10,bw+20,bh+20,Color("0c1118"),10,Color("667687"))
+    draw_texture_rect_region(atlas,area,Rect2(page*cell.x,0.,cell.x,cell.y))
+    hit("collapse",area.position.x-10,area.position.y-10,bw+20,bh+20)
+    button("collapsebody","Close",area.end.x+14.,area.position.y-10,83,45,false,16)
+
 func desk():
     draw_texture_rect(gradient,Rect2(0,0,maxf(w*.595,750.),h),false)
     draw_texture_rect(lower,Rect2(0,h-237,w,237),false)
@@ -125,7 +140,7 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("T U R B I N E     /     0.8",x+239,55+y,14,AQUA,182,0,true)
+    label("T U R B I N E     /     0.9",x+239,55+y,14,AQUA,182,0,true)
     var gate:bool=root.mode==3
     label(("E W R     /     "+Trip.CODES[root.route]) if gate else "M E R I D I A N    B A Y",x,133+y,17,LIME,399,0,true)
     var right:=w-pad-313.
@@ -268,6 +283,7 @@ func engine_scope():
 func test_controls():
     button("testback","Flight deck",pad,20,147,52,false,18)
     button("sound","Sound off" if root.radio.muted else "Sound on",w-pad-131,20,131,52,false,17)
+    button("hud","Hide HUD",w-pad-131,83,131,47,false,17)
     box(mid-238,16,476,51,SHADE,10)
     centre(Jet.FLEET[root.airframe][0]+"     /     ENGINE TEST",mid,41,19,WHITE,447,true)
     if root.screen!="": return
@@ -281,10 +297,10 @@ func test_controls():
     button("release","Take off" if s.shafts.ready and s.running else "Brakes held",w-pad-193,h-86,193,61,s.shafts.ready and s.running)
     if not s.shafts.ready or not s.running: buttons.erase("release")
     if not s.running: buttons.erase("full")
-    if s.camera in [10,11]:
+    if s.camera in [10,11] and s.time<4.:
         var hint:="Drag across the engine to look around" if s.running else "Tap Start engines to begin"
-        box(mid-204,h-139,408,37,SHADE,10)
-        centre(hint,mid,h-121,16,WHITE,392)
+        box(pad,427,205,43,SHADE,10)
+        centre("Drag to orbit" if s.running else hint,pad+102,448,15,WHITE,192)
     throttle()
     if not s.running: buttons.erase("power")
 
@@ -459,7 +475,7 @@ func sheet(page:String):
             label(lines[i][1],x+32,y+152+i*57,19,WHITE,700)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Turbine   /   0.8.0","Original models and simulated airfields. For entertainment only."],
+            ["SkyRealism Turbine   /   0.9.0","Original models and simulated airfields. For entertainment only."],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
@@ -473,6 +489,7 @@ func stick_active():
     return "stick" in held.values()
 
 func release_all():
+    focus_display=-1
     held.clear()
     startpos.clear()
     if root and root.s:
@@ -488,6 +505,12 @@ func press(id:int,p:Vector2):
             startpos[id]=p
             if k in ["power","stick","left","right"]: drag(id,p)
             queue_redraw()
+            return
+    if root.in_flight and root.screen=="" and root.s.camera in [1,8] and root.deck and focus_display<0:
+        var page:int=root.deck.screen_at(p)
+        if page>=0:
+            held[id]="display"+str(page)
+            startpos[id]=p
             return
     if root.in_flight and not root.s.runup and root.screen=="" and root.s.camera in [1,8] and root.deck:
         var key:String=root.deck.pick(p)
@@ -543,6 +566,15 @@ func release(id:int,p:Vector2):
     var key:String=held[id]
     held.erase(id)
     startpos.erase(id)
+    if key in ["collapse","collapsebody"]:
+        focus_display=-1
+        queue_redraw()
+        return
+    if key.begins_with("display"):
+        if root.deck and root.deck.screen_at(p)==int(key.right(1)):
+            focus_display=int(key.right(1))
+        queue_redraw()
+        return
     if key.begins_with("deck/"):
         var action:=key.substr(5)
         if action.ends_with("*") or action.begins_with("throttle"): return

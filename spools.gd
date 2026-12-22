@@ -10,6 +10,7 @@ const TYPES=[
 var n1:=[0.,0.,0.,0.]
 var n2:=[0.,0.,0.,0.]
 var phase:=[0.,0.,0.,0.]
+var turns:=[0.,0.,0.,0.]
 var run_time:=-1.
 var count:=2
 var kind:=0
@@ -40,6 +41,7 @@ func setup(k:int,running:bool,power:float):
     for i in count:
         n1[i]=mean_fan
         n2[i]=mean_core
+        turns[i]=0.
         phase[i]=fposmod(.8+2.072*i,TAU)
 
 func power_speed(power:float)->float:
@@ -82,9 +84,13 @@ func step(s,dt:float):
         else:
             fan=move_toward(fan,air,dt*(.0061+fan*.147+fan*fan*.39)/inertia)
             core=move_toward(core,0.,dt*(.035+.224*core)/inertia)
+        # Store unwrapped turns too. A single rendered frame can include several
+        # whole rotations, especially in battery saver or during a frame drop.
+        var advance:float=.5*(n1[i]+fan)*rpm_ref*dt/60.
+        turns[i]+=advance
+        phase[i]=fposmod(phase[i]+advance*TAU,TAU)
         n1[i]=fan
         n2[i]=core
-        phase[i]=fposmod(phase[i]+fan*rpm_ref*(TAU/60.)*dt,TAU)
         ready=ready and core>=.601
         mean_core+=core
         mean_fan+=fan

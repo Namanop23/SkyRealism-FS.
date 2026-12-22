@@ -68,6 +68,16 @@ func fly():
     await tap("cam")
     await tap("view1")
     require(scene.s.camera==1,"cockpit view")
+    for n in 3:
+        var screen=scene.deck.lcd
+        var centre:Vector3=screen.to_global(Vector3((n-1)*scene.deck.screen_width/3.,0,0))
+        var pt:Vector2=scene.view.unproject_position(centre)
+        touch(3,pt,true)
+        touch(3,pt,false)
+        await frames()
+        require(ui.focus_display==n,"instrument zoom "+str(n))
+        await tap("collapse")
+        require(ui.focus_display<0,"instrument dismissal")
     await tap("atc")
     await tap("radiowx")
     require(scene.radio.pending.has("wind"),"conditions reply")

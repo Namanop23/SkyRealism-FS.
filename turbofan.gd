@@ -10,8 +10,12 @@ var fan_mat:=ShaderMaterial.new()
 var blades:=0
 var base_radius:=0.
 var blur:=0.
-var section:=0
-const SIDES=80
+var last_turns:=-1.
+var hub_angle:=0.
+var blade_angle:=0.
+var grain_angle:=0.
+var sweep_gain:=1.
+const SIDES=112
 # The front of the engine is -Z. Dimensions below are fractions of cowl radius.
 func arc(a:float,r:float,z:float)->Vector3:
     return Vector3(cos(a)*r,sin(a)*r,z)
@@ -46,7 +50,7 @@ func lathe(g,rows:Array,code:float,steps:=SIDES):
 func blade(t:float,c:float,a:float)->Vector3:
     var r:=lerpf(.154,.813,t)
     var pitch:=TAU/blades
-    var sweep:=.424*t-.28*t*t-.19*pow(t,5.)
+    var sweep:=sweep_gain*(.335*t-.12*t*t-.31*pow(t,4.))
     var theta:=a+sweep+pitch*(c-.44)*lerpf(1.25,.972,t)
     var z:=.126*c-.049*sin(PI*c)+.05*t-.109*t*t+.039*(1.-t)*c
     return arc(theta,r,z)
@@ -56,6 +60,7 @@ func build(jet,where:Vector3):
     base_radius=jet.eng
     scale=Vector3.ONE*base_radius
     blades=Profiles.TYPES[jet.kind][0]
+    sweep_gain=.76 if blades>30 else 1.23
     var g:=Geo.new()
     # 0 paint, .2 roll formed lip, .4 acoustic lining, .6 hot exhaust, .8 vanes.
     lathe(g,[[.22,.958],[-.28,.994],[-.92,1.],[-1.203,.99],[-1.355,.966],
@@ -107,14 +112,18 @@ func build(jet,where:Vector3):
     lathe(hub,[[.115,.185],[.045,.186],[-.023,.181],[-.073,.173],[-.145,.148],
         [-.236,.110],[-.293,.077],[-.328,.052],[-.345,.03],[-.35,.001]],.02)
     fan_mat.shader=preload("res://rotor.gdshader")
+    fan_mat.set_shader_parameter("count_blades",float(blades))
+    fan_mat.set_shader_parameter("sweep_gain",sweep_gain)
     rotor=hub.finish(self,true,false,fan_mat)
     rotor.position.z=-1.022
-    low_speed=f.finish(rotor,true,false,fan_mat)
+    low_speed=f.finish(self,true,false,fan_mat)
+    low_speed.position=rotor.position
     var disc:=Geo.new()
     # At speed, render the time-averaged blade envelope. The hub remains
     # three-dimensional and independent of the cheaper high-speed surface.
     lathe(disc,[[-.048,.818],[-.022,.72],[.013,.51],[.019,.153]],.8)
-    high_speed=disc.finish(rotor,true,false,fan_mat)
+    high_speed=disc.finish(self,true,false,fan_mat)
+    high_speed.position=rotor.position
     high_speed.visible=false
 
 func illuminate(day:float,zenith:Color,horizon:Color,dir:Vector3,sun:Color):
@@ -124,17 +133,43 @@ func illuminate(day:float,zenith:Color,horizon:Color,dir:Vector3,sun:Color):
     metal.set_shader_parameter("sun_tint",sun)
     metal.set_shader_parameter("day",day)
     fan_mat.set_shader_parameter("day",day)
+    fan_mat.set_shader_parameter("sun_dir",dir)
 
-func update(shafts,i:int,dt:float):
+
+# A repeated pattern sampled beyond half a cycle per frame strobes or appears
+# to reverse. Keep true shaft motion at low speed and soften only the visible
+# phase above the limit. Exposure and the sound still follow the measured RPM.
+static func sampled_cycles(travel:float)->float:
+    if travel<=.205: return travel
+    return .205+.223*(1.-exp(-((travel-.205)/.223)))
+
+func update(shafts,i:int,_dt:float):
     var rps:float=shafts.rpm(i)/60.
-    # Repeated blades run past a pixel much sooner than the spinner marking.
-    var shutter:=clampf(dt,.0167,.05)
-    blur=smoothstep(.12,.78,rps*blades*shutter)
-    var spin:float=shafts.phase[i]
-    low_speed.visible=blur<.994
+    var turns:float=shafts.turns[i]
+    if last_turns<0. or turns<last_turns:
+        hub_angle=shafts.phase[i]
+        blade_angle=hub_angle
+        grain_angle=hub_angle
+    else:
+        var delta_turns:=turns-last_turns
+        hub_angle=fposmod(hub_angle+TAU*sampled_cycles(delta_turns),TAU)
+        blade_angle=fposmod(blade_angle+TAU*sampled_cycles(delta_turns*blades)/blades,TAU)
+        grain_angle=fposmod(grain_angle+TAU*sampled_cycles(delta_turns*3.)/3.,TAU)
+    last_turns=turns
+    # Use a fixed exposure for the blade edge, independent of rendering FPS.
+    # At low speed use the actual swept mesh. At higher speeds use its curved
+    # envelope, with the same angular shader on both sides of the transition.
+    var passes:=rps*blades/minf(205.,float(blades)*7.6)
+    blur=smoothstep(.09,1.06,passes)
+    low_speed.visible=passes<1.1
     high_speed.visible=not low_speed.visible
-    rotor.rotation.z=spin
+    rotor.rotation.z=hub_angle
+    low_speed.rotation.z=blade_angle
+    high_speed.rotation.z=blade_angle
     fan_mat.set_shader_parameter("blur",blur)
-    fan_mat.set_shader_parameter("angle",spin)
-    fan_mat.set_shader_parameter("exposure",clampf(rps*shutter,0.,1.))
+    fan_mat.set_shader_parameter("angle",blade_angle)
+    fan_mat.set_shader_parameter("hub_angle",hub_angle)
+    fan_mat.set_shader_parameter("grain_angle",grain_angle)
+    fan_mat.set_shader_parameter("passes",passes)
+    fan_mat.set_shader_parameter("exposure",clampf(rps*.0118,0.,.935))
     sleeve.position.z=shafts.reverser*.305

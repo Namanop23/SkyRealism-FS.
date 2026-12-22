@@ -22,7 +22,7 @@ func capture(key:String):
             var panel:Image=scene.deck.viewport.get_texture().get_image()
             for y in range(36,264,5):
                 for x in range(79,281,5):
-                    var pixel:=panel.get_pixel(x,y)
+                    var pixel:=panel.get_pixel(roundi(x*1.5),roundi(y*1.5))
                     if pixel.b>.48 and pixel.b>pixel.r+.22: luminous+=1
             # Check the player's view too. A live screen can still sit behind its bezel.
             var visible_blue:=0
@@ -53,6 +53,7 @@ func tour():
     for n in 180: scene.s.physics(1./60)
     await capture("start")
     for n in 375: scene.s.physics(1./60)
+    await capture("idle")
     scene.act("full")
     for n in 330: scene.s.physics(1./60)
     await capture("runup")
@@ -80,6 +81,10 @@ func tour():
     await capture("exterior")
     scene.act("view1")
     await capture("cockpit")
+    for i in 3:
+        scene.panel.focus_display=i
+        await capture(["primary","nav","shafts"][i])
+    scene.panel.focus_display=-1
     scene.act("view8")
     await capture("console")
     scene.act("menu")

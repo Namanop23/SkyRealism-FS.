@@ -1,6 +1,12 @@
-# SkyRealism Turbine 0.8.0
+# SkyRealism Turbine 0.9.0
 
-An offline Android flight game built on SkyRealism Horizon 0.7.0 in Godot 4.4.1. All eight aircraft, routes and camera modes are free. The app runs in landscape on ARM64 and x86-64. The Android ID `org.skyrealism.fs.bay.turbine` keeps this build separate from Horizon and Bay. Its settings start fresh. Keep your previous installation to retain its settings.
+An offline Android flight game built on SkyRealism Turbine 0.8.0 in Godot 4.4.1. All eight aircraft, routes and camera modes are free. The app runs in landscape on ARM64 and x86-64. The Android ID `org.skyrealism.fs.bay.motion` keeps this build separate from 0.8.0, Horizon and Bay. Its settings start fresh. Keep your previous installation to retain its settings.
+
+## What changed
+
+The 3D blade mesh stays visible during early startup. Its leading edges broaden with shaft speed and fade into a curved, moving envelope. The engine simulation integrates unwrapped rotation. Where displaying the literal rotation would cause a wagon-wheel effect, the renderer limits the apparent travel of repeating features per frame. The gauges, exposure, and unmodified 0.8 audio mix use simulated shaft speed. Switch between Intake, Exhaust and Cockpit in Engine test. Use Hide HUD for a clear view.
+
+The flight deck now includes speed and altitude tapes, a moving compass and separate N1 and N2 indicators for each engine. Tap a live instrument to enlarge it and tap it again to close. The cockpit also has a local clock, timer, landing gear and brake lights. Instrument indications are simplified gameplay information.
 
 ## Try the engines
 
@@ -45,7 +51,7 @@ Gate flights use great-circle distances between published airport reference poin
 
 ## Build and verify
 
-Open `project.godot` in Godot 4.4.1 or use the Android APK workflow on `feature/skyrealism-turbine`. The workflow imports and tests the game, exports a debug APK and verifies its signature before the Android emulator check. The **SkyRealism-Android** artifact contains **SkyRealism.apk**. **FlightViews** and **TurbineMovie** contain game renders. CI uses temporary debug keys. Future builds with a different key cannot replace this installation in place. A local export can use your own stable signing key. Never commit a private signing key.
+Open `project.godot` in Godot 4.4.1 or use the Android APK workflow on `feature/skyrealism-motion`. The workflow imports and tests the game, exports a debug APK and verifies its signature before the Android emulator check. The **SkyRealism-Android** artifact contains **SkyRealism.apk**. **FlightViews** and **TurbineMovie** contain game renders. CI uses temporary debug keys. Future builds with a different key cannot replace this installation in place. A local export can use your own stable signing key. Never commit a private signing key.
 
 ```sh
 godot --headless --editor --import --path .
@@ -53,6 +59,7 @@ godot --headless --path . --script res://tests/physics.gd
 godot --headless --path . --script res://tests/route.gd
 godot --headless --path . --script res://tests/controls.gd
 godot --headless --path . --script res://tests/engines.gd
+godot --headless --path . --script res://tests/motion.gd
 godot --headless --path . --script res://tests/preview.gd
 ```
 
