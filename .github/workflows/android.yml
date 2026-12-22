@@ -7,7 +7,6 @@ permissions:
   contents: read
 jobs:
   build:
-    if: "!contains(github.event.head_commit.message, '[views]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,6 +56,10 @@ jobs:
           godot --headless --path . --script res://tests/controls.gd 2>&1 | tee /tmp/inputs.log
           grep -q "Control tests completed with 0 errors" /tmp/inputs.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/inputs.log ; then exit 1; fi
+          export XDG_DATA_HOME="$RUNNER_TEMP/enginetest"
+          timeout 170 godot --headless --path . --script res://tests/engines.gd 2>&1 | tee /tmp/engines.log
+          grep -q 'Engine checks 240 failures 0' /tmp/engines.log
+          if grep -E "SCRIPT ERROR|Parse Error|^ERROR:" /tmp/engines.log ; then exit 1; fi
           unset XDG_DATA_HOME
           ls -lh ~/.local/share/godot/export_templates/4.4.1.stable/android*
           ls -l "$ANDROID_HOME/build-tools"
@@ -106,6 +109,34 @@ jobs:
           name: FlightViews
           path: ${{ runner.temp }}/views
           if-no-files-found: warn
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Capture a live engine start and camera changes
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -eo pipefail
+          curl -fsSL --retry 2 https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          if ! command -v xvfb-run ; then sudo apt-get update && sudo apt-get install -y xvfb xauth libgl1-mesa-dri ; fi
+          python3 -m pip install -q --target /tmp/movie-tools imageio-ffmpeg==0.6.0
+          ffmpeg=$(PYTHONPATH=/tmp/movie-tools python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
+          godot --headless --editor --import --path .
+          xvfb-run -a -s '-screen 0 1280x720x24' godot --display-driver x11 --rendering-method gl_compatibility --resolution 960x540 --disable-vsync --write-movie /tmp/runup.avi --fixed-fps 24 --path . --script res://tests/demo.gd 2>&1 | tee /tmp/demo.log
+          grep -q 'Engine recording complete' /tmp/demo.log
+          if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' /tmp/demo.log ; then exit 1; fi
+          "$ffmpeg" -loglevel error -y -i /tmp/runup.avi -map 0:v:0 -map 0:a:0 -pix_fmt yuv420p -c:v libx264 -crf 15 -preset fast -c:a aac -b:a 224k -movflags +faststart /tmp/turbine.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TurbineMovie
+          path: /tmp/turbine.mp4
+          if-no-files-found: error
   android-check:
     if: github.ref == 'refs/heads/feature/skyrealism-turbine'
     runs-on: ubuntu-24.04
@@ -181,29 +212,30 @@ jobs:
             sleep 2
           }
           wait_launcher
-          adb shell input tap 1010 549
-          sleep 2
-          if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-turbine' ]]; then
-            adb shell input tap 1219 123
-            sleep 2
-          fi
           mkdir -p screens
-          adb exec-out screencap -p > screens/android.png
-          adb shell input tap 224 602
-          sleep 10
-          adb exec-out screencap -p > screens/game.png
-          if ! adb logcat -d -s godot:I | grep -F "SkyRealism flight started"; then
-            adb shell dumpsys window windows | grep -i mCurrentFocus || true
+          adb exec-out screencap -p > screens/menu.png
+          adb shell input tap 1281 549
+          sleep 5
+          if ! adb logcat -d -s godot:I | grep -F 'SkyRealism engine test' ; then
             wait_launcher
-            adb shell input tap 1010 550
-            if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-turbine' ]]; then
-              adb shell input tap 1219 123
-            fi
-            sleep 1
-            adb shell input tap 220 599
-            sleep 8
-            adb exec-out screencap -p > screens/retry.png
+            adb shell input tap 1281 549
+            sleep 5
           fi
+          adb exec-out screencap -p > screens/intake.png
+          adb shell input tap 147 658
+          sleep 11
+          adb shell input tap 800 665
+          sleep 7
+          adb exec-out screencap -p > screens/thrust.png
+          adb shell input tap 725 104
+          sleep 4
+          adb exec-out screencap -p > screens/exhaust.png
+          adb shell input tap 111 46
+          sleep 3
+          adb shell input tap 1219 123
+          sleep 3
+          adb shell input tap 224 602
+          sleep 8
           if adb logcat -d -s godot:I | grep -F 'SkyRealism gate start'; then
             adb shell input tap 1294 104
             sleep 2
@@ -217,6 +249,8 @@ jobs:
           adb shell dumpsys activity activities | grep 'ResumedActivity' | tail -3 || true
           adb shell pidof "$package"
           grep -F 'SkyRealism flight started' /tmp/app.log
+          grep -F 'SkyRealism engine test' /tmp/app.log
+          grep -F 'Static thrust set' /tmp/app.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error|Fatal signal|FATAL EXCEPTION' /tmp/app.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()

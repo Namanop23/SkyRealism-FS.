@@ -50,11 +50,7 @@ const LINES={
 }
 
 const WX=["wind","cloud","rain","storm","mist","snow"]
-var engines:AudioStreamPlayer
-var rumble:AudioStreamPlayer
-var wind:AudioStreamPlayer
-var noise:AudioStreamPlayer
-var ground:AudioStreamPlayer
+var plant=preload("res://engine_audio.gd").new()
 var radio:AudioStreamPlayer
 var callout:AudioStreamPlayer
 var samples:={}
@@ -78,54 +74,20 @@ func player():
     add_child(obj)
     return obj
 
-func ambience(style:int):
-    var sounds:=AudioStreamWAV.new()
-    sounds.mix_rate=16000
-    sounds.format=AudioStreamWAV.FORMAT_16_BITS
-    sounds.loop_mode=AudioStreamWAV.LOOP_FORWARD
-    sounds.loop_end=32000
-    var data:=PackedByteArray()
-    data.resize(sounds.loop_end*2)
-    var v:=0.
-    var rng:=RandomNumberGenerator.new()
-    rng.seed=style+82
-    for n in sounds.loop_end:
-        var t:=TAU*n/sounds.mix_rate
-        var white:=rng.randf_range(-1.,1.)
-        v=lerpf(v,white,.041 if style!=1 else .31)
-        var out:=v
-        if style==0: out=.21*sin(67*t)+.074*sin(134*t)+.026*sin(819*t)+v*.3
-        if style==2: out=.57*v+.118*white
-        if style==3: out=1.05*v+.307*sin(44*t)*exp(-fmod(t,PI)*4)
-        data.encode_s16(n*2,int(clampf(out,-1,1)*32000))
-    sounds.data=data
-    var obj=player()
-    obj.stream=sounds
-    obj.volume_db=-65.
-    obj.play()
-    return obj
-
 func _ready():
     for key in LINES:
         samples[key]=load("res://audio/"+key+".ogg")
-    engines=player()
+    plant.attach(self)
     radio=player()
     callout=player()
-    rumble=ambience(0)
-    wind=ambience(1)
-    noise=ambience(2)
-    ground=ambience(3)
 
 func silence():
     for p in get_children(): p.stream_paused=true
 
-func launch(engine:String):
+func launch(engine:String,s):
     for p in get_children(): p.stream_paused=false
-    engines.stop()
-    engines.stream=load("res://audio/"+engine+".ogg")
-    engines.stream.loop=true
-    engines.volume_db=-32.
-    engines.play()
+    last_mix=-1.
+    plant.reset(engine,s)
     radio.stop()
     callout.stop()
     pending.clear()
@@ -172,26 +134,7 @@ func play_warning(key:String):
     callout.play()
 
 func mix_output(s):
-    var v:float=s.speed/137.
-    var outside:bool=s.camera not in [1,2,3,6,8]
-    var power:float=maxf(s.power,.86 if s.reverse else 0.)
-    var quiet:=radio.playing or callout.playing
-    var db:float=-12. if quiet else 0.
-    if not outside: db-=4.5
-    engines.volume_db=db-18.+15.*sqrt(power)
-    engines.pitch_scale=.67+.51*power
-    rumble.volume_db=db-25.+13.*power
-    rumble.pitch_scale=.62+1.25*power
-    if not s.running:
-        var gain:=linear_to_db(clampf(s.power*9.,.001,1.))
-        engines.volume_db+=gain
-        rumble.volume_db+=gain
-    wind.volume_db=db-49.+34.*minf(1.25,v)
-    wind.pitch_scale=.65+minf(.63,v*.55)
-    noise.volume_db=-15. if s.weather in [2,3] else (-35. if radio.playing else -66.)
-    noise.pitch_scale=1.3 if s.weather==2 else .92
-    ground.volume_db=db-37.+24.*minf(1.,v*2.) if s.ground and s.speed>2 else -70.
-    ground.pitch_scale=clampf(.42+v,.5,1.7)
+    plant.mix(s,radio.playing or callout.playing)
     radio.volume_db=-15. if callout.playing else -1.
 
 func tick(s):
@@ -219,7 +162,7 @@ func tick(s):
         caption=""
         pending.clear()
         return
-    if s.time>next and pending.is_empty() and not radio.playing and s.agl()>65.:
+    if not s.runup and s.time>next and pending.is_empty() and not radio.playing and s.agl()>65.:
         var seq:Array=[["jet4","other"],["jet1","other2"],["jet5"],["jet2"],["jet3"]][chatter%5]
         pending.append_array(seq)
         next=s.time+28.

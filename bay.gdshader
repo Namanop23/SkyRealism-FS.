@@ -17,14 +17,19 @@ float hash(vec2 p) {
     return fract((q.x+q.y)*q.z);
 }
 float density(vec2 uv){
-    return texture(puffs,uv).r*.61+texture(puffs,uv*2.65+.16).r*.25+texture(puffs,uv*7.7).r*.14;
+    float broad=texture(puffs,uv).r;
+    vec2 bend=(texture(puffs,uv*2.3+.38).rr-.5)*vec2(.033,-.019);
+    return broad*.53+texture(puffs,uv*3.71+.16+bend).r*.27+texture(puffs,uv*10.2+bend).r*.14+texture(puffs,uv*24.6).r*.06;
 }
 void sky(){
     vec3 rd=EYEDIR;
     float y=max(.0,rd.y);
     float sun=max(dot(rd,sun_direction),0.);
-    float trans=1.-exp(-y*3.65);
+    float trans=1.-exp(-y*4.4);
     vec3 c=mix(horizon,zenith,trans);
+    float haze=exp(-y*13.);
+    c+=dusk*(1.-sun)*vec3(-.068,-.194,-.068)*haze;
+    c+=sun_color*(.109+.19*dusk)*pow(sun,31.)*haze;
     c+=sun_color*((.166+.52*dusk)*pow(sun,9.)+.36*pow(sun,160.)+smoothstep(.99980,.99994,sun)*3.4);
     float moon=dot(rd,-sun_direction);
     c+=vec3(.74,.85,1.)*smoothstep(.99979,.99994,moon)*smoothstep(.0,.08,y)*(1.-daylight);
@@ -45,21 +50,22 @@ void sky(){
         vec3 total=vec3(0.);
         float a=0.;
         vec3 bright=mix(vec3(.94,.974,1.),vec3(1.,.66,.39),dusk)*(.055+.96*daylight);
-        vec3 shade=mix(zenith,horizon,.59)*(.66-.22*storm);
+        vec3 shade=mix(zenith,horizon,.47)*(.72-.34*storm);
         for(int i=0;i<4;i++){
             vec3 p=observer+rd*mix(front,back,(float(i)+.5)*.25);
             float z=(p.y-low)/thick;
-            vec2 uv=p.xz*.000039+vec2(travel*.47,.01+z*.013);
+            vec2 uv=p.xz*.000053+vec2(travel*.47,.01+z*.013);
             float d=density(uv);
-            float mass=smoothstep(.615-.283*coverage,.727-.276*coverage,d-.094*abs(z*2.-1.));
-            float s=texture(puffs,uv+.014*sun_direction.xz).r;
-            float lit=clamp(.28+z*.74+1.42*(d-s)+.2*sun,0.,1.);
+            float mass=smoothstep(.626-.301*coverage,.714-.29*coverage,d-.092*abs(z*2.-1.));
+            float s=texture(puffs,uv+.01*sun_direction.xz).r;
+            float lit=clamp(.126+z*.791+1.77*(d-s)+.21*sun,.02,1.);
             vec3 cloud=mix(shade,bright,lit*(1.-storm*.56))+sun_color*pow(sun,12.)*.24+vec3(.69,.76,1.)*flash;
-            float alpha=(1.-a)*mass*.73;
+            float alpha=(1.-a)*mass*.855;
             total+=cloud*alpha;
             a+=alpha;
         }
         c=mix(c,c*(1.-a)+total,1.-smoothstep(5100.,17800.,front));
     }
-    COLOR=mix(c,horizon*(.75+.24*daylight),1.-smoothstep(-.31,.007,rd.y))+flash*.18;
+    vec3 belt=mix(horizon,zenith,.371)*(.65+.213*daylight);
+    COLOR=mix(c,belt,1.-smoothstep(-.315,.007,rd.y))+flash*.18;
 }

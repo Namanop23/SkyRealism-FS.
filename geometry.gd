@@ -39,17 +39,23 @@ func arrays() -> ArrayMesh:
     data[Mesh.ARRAY_COLOR]=cols
     data[Mesh.ARRAY_INDEX]=idx
     if lamp_boxes:
-        # Preserve each lamp's anchor so the vertex shader can scale its footprint in the distance.
-        var uv:=PackedVector2Array()
-        var uv2:=PackedVector2Array()
+        var dots:=PackedVector3Array()
+        var tex:=PackedVector2Array()
+        var colors:=PackedColorArray()
+        var indexes:=PackedInt32Array()
         for start in range(0,verts.size(),24):
             var center:Vector3=(verts[start]+verts[start+6])*.5
-            for j in 24:
-                var rel:Vector3=verts[start+j]-center
-                uv.append(Vector2(rel.x,rel.z))
-                uv2.append(Vector2(rel.y,0.))
-        data[Mesh.ARRAY_TEX_UV]=uv
-        data[Mesh.ARRAY_TEX_UV2]=uv2
+            var q:=dots.size()
+            for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+                dots.append(center)
+                tex.append(corner)
+                colors.append(cols[start])
+            indexes.append_array(PackedInt32Array([q,q+1,q+2,q,q+2,q+3]))
+        data[Mesh.ARRAY_VERTEX]=dots
+        data[Mesh.ARRAY_NORMAL]=null
+        data[Mesh.ARRAY_INDEX]=indexes
+        data[Mesh.ARRAY_COLOR]=colors
+        data[Mesh.ARRAY_TEX_UV]=tex
     var out := ArrayMesh.new()
     out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
     return out

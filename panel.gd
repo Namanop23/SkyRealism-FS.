@@ -268,7 +268,8 @@ func engine_scope():
 func test_controls():
     button("testback","Flight deck",pad,20,147,52,false,18)
     button("sound","Sound off" if root.radio.muted else "Sound on",w-pad-131,20,131,52,false,17)
-    centre(Jet.FLEET[root.airframe][0]+"     /     ENGINE TEST",mid,45,20,WHITE,540,true)
+    box(mid-238,16,476,51,SHADE,10)
+    centre(Jet.FLEET[root.airframe][0]+"     /     ENGINE TEST",mid,41,19,WHITE,447,true)
     if root.screen!="": return
     engine_scope()
     for i in 3:
@@ -282,8 +283,8 @@ func test_controls():
     if not s.running: buttons.erase("full")
     if s.camera in [10,11]:
         var hint:="Drag across the engine to look around" if s.running else "Tap Start engines to begin"
-        box(mid-204,h-142,408,40,SHADE,10)
-        centre(hint,mid,h-122,16,WHITE,392)
+        box(mid-204,h-139,408,37,SHADE,10)
+        centre(hint,mid,h-121,16,WHITE,392)
     throttle()
     if not s.running: buttons.erase("power")
 
@@ -429,7 +430,7 @@ func sheet(page:String):
         button("quality","Graphics    /    "+["Balanced","High detail","Battery saver"][root.fps_mode],x+31,y+366,327,60,false,17)
         label("Resume at a comfortable angle to set tilt.",x+377,y+397,16,MIST,325)
         button("menu","Flight deck",x+31,y+450,347,64)
-        button("start","Restart flight",x+390,y+450,347,64)
+        button("runup" if s.runup else "start","Restart test" if s.runup else "Restart flight",x+390,y+450,347,64)
     elif page=="failed":
         centre(s.failed,mid,y+188,32,AMBER,690,true)
         centre("%.1f NM flown     •     %d kt     •     %d ft/min"%[s.total_distance/1852.,s.speed*1.94,s.sink if s.sink>0 else absf(s.vz)*196.85],mid,y+241,21,WHITE,710)
@@ -488,7 +489,7 @@ func press(id:int,p:Vector2):
             if k in ["power","stick","left","right"]: drag(id,p)
             queue_redraw()
             return
-    if root.in_flight and root.screen=="" and root.s.camera in [1,8] and root.deck:
+    if root.in_flight and not root.s.runup and root.screen=="" and root.s.camera in [1,8] and root.deck:
         var key:String=root.deck.pick(p)
         if key!="":
             held[id]="deck/"+key
@@ -571,7 +572,7 @@ func _input(event):
 
 
 func throttle():
-    power=Vector2(w-pad-58.,h-222)
+    power=Vector2(w-pad-58.,h-(270 if s.runup else 242))
     box(power.x-49,power.y-147,98,297,Color("081a29b4"),21,Color("aad9ee66"))
     centre("THR",power.x,power.y-121,16,MIST,70,true)
     line(power-Vector2(0,92),power+Vector2(0,90),Color("ccdef368"),6.)

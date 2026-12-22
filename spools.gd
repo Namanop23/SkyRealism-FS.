@@ -52,7 +52,7 @@ func rpm(i:int)->float:
 func state(i:int)->String:
     if run_time<0.: return "COAST" if n1[i]>.001 else "OFF"
     if n2[i]<.205: return "STARTER"
-    if n2[i]<.601: return "LIGHT OFF"
+    if n2[i]<.601: return "IGNITION"
     if reverser>.45: return "REVERSE"
     return "IDLE" if n1[i]<idle+.065 else "RUN"
 

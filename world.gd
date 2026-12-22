@@ -24,6 +24,7 @@ var day:=1.
 var flash:=0.
 var light_shader:=ShaderMaterial.new()
 var grass:=ShaderMaterial.new()
+var leaves:=ShaderMaterial.new()
 var clock:=0.
 var last_shade:=-1
 var last_day:=-1.
@@ -224,6 +225,7 @@ func airport():
     for side in [-1,1]:
         sheet(marks,side*31.6,0,.72,3297,.087,PAINT)
         for z in range(-1640,1641,40):
+            islands.box(Vector3(side*33.35,.194,z),Vector3(.17,.39,.17),Color("554938"))
             lights.box(Vector3(side*33.35,.41,z),Vector3(.68,.68,.68),Color("ffecb1") if abs(z)<1250 else Color("ffbd50"))
             lights.box(Vector3(-151+side*14,.35,z*.92),Vector3(.54,.54,.54),Color("429eff"))
         for z in range(-1590,1591,60):
@@ -255,7 +257,8 @@ func airport():
                 sheet(marks,x+p.x*sign_z,(1534+p.y)*sign_z,10. if bar<3 else 2.,3. if bar<3 else 14.,.117,PAINT)
     for i in 4:
         var bulb:=Geo.new()
-        bulb.box(Vector3(-47.-i*5.,.92,1260),Vector3(2.75,1.7,2.1),Color.WHITE)
+        islands.box(Vector3(-47.-i*5.,.4,1260),Vector3(1.78,.78,1.47),Color("717577"))
+        bulb.box(Vector3(-47.-i*5.,.66,1260.739),Vector3(1.66,.163,.08),Color.WHITE)
         papi.append(bulb.finish(self,false,false))
     lights.lamp_boxes=true
     approach_lamps=lights.finish(self,false,false,light_shader)
@@ -415,28 +418,21 @@ func town():
         mesh.surface_set_material(0,material)
         cars.append(Geo.instances(self,mesh,transforms))
     var trees:=Geo.new()
-    trees.box(Vector3(0,1.71,0),Vector3(.48,4,.48),Color("554539"))
-    for j in 7:
-        var density:=Color("345633").lightened(j*.018)
-        var ang:=TAU*j/7.
-        for level in 3:
-            var height:=3.+level*2.03
-            var w:=3.88-level*.79
-            var a:=Vector3(w*cos(ang),height,w*sin(ang))
-            var b:=Vector3(w*cos(ang+TAU/7.),height,w*sin(ang+TAU/7.))
-            var tip:=Vector3(.55,height+4.6,.32)
-            var lower:=Vector3(0,height-1.25,0)
-            trees.quad(a,tip,b,lower,density.lightened(.036*level),(a+b-Vector3.UP*height).normalized())
+    # Crossed canopy cards use a coherent leaf silhouette instead of cones.
+    for j in 3:
+        var a:=PI*j/3.
+        var half_w:=Vector3(cos(a),0.,sin(a))*5.48
+        var crown:=Vector3.UP*12.
+        trees.quad(-half_w,half_w,half_w+crown,-half_w+crown,Color.WHITE)
     var tree_mesh=trees.arrays()
-    var mat:=StandardMaterial3D.new()
-    mat.vertex_color_use_as_albedo=true
-    mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-    tree_mesh.surface_set_material(0,mat)
+    leaves.shader=preload("res://foliage.gdshader")
+    leaves.set_shader_parameter("grain",noise_texture)
+    tree_mesh.surface_set_material(0,leaves)
     var poses:=[]
-    for n in 2900:
+    for n in 2550:
         var x:=rng.randf_range(208,566) if n%4 else rng.randf_range(-626,-549)
         var z:=rng.randf_range(-2220,2217)
-        poses.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*rng.randf_range(.59,1.64)),Vector3(x,-1.4,z)))
+        poses.append(Transform3D(Basis(Vector3.UP,rng.randf()*PI).scaled(Vector3.ONE*rng.randf_range(.63,1.74)),Vector3(x,-1.4,z)))
     Geo.instances(self,tree_mesh,poses)
 
 func collision(p:Vector3)->bool:
@@ -502,14 +498,17 @@ func lighting(s):
     var dir:=Vector3(.807*cos(a),y,-.59*cos(a)+.115*sin(a)).normalized()
     day=smoothstep(-.184,.234,y)
     var dusk:float=smoothstep(-.137,.112,y)*(1.-smoothstep(.135,.583,y))
-    var cover:float=[.17,.565,.78,1.,.86,.861][s.weather]
+    var cover:float=[.208,.528,.78,1.,.86,.861][s.weather]
     storm=[0.,.08,.48,.806,.41,.25][s.weather]
     flash=0.
     if s.weather==3:
         var f:=fposmod(clock,12.8)
         flash=maxf(0.,.84-absf(f-1.74)*10.)+maxf(0.,.44-absf(f-1.98)*6.)
-    var horizon:=Color("162b48").lerp(Color("c4e3fa"),day).lerp(Color("ffad74"),dusk*.85)
-    var zenith:=Color("030a1b").lerp(Color("185691"),day).lerp(Color("28518a"),dusk)
+    var horizon:=Color("14213c").lerp(Color("c1ddf4"),day).lerp(Color("ffc188"),dusk*.948)
+    leaves.set_shader_parameter("day",day)
+    leaves.set_shader_parameter("snow",float(s.weather==5))
+    leaves.set_shader_parameter("sun_dir",dir)
+    var zenith:=Color("030a1b").lerp(Color("184c82"),day).lerp(Color("263968"),dusk)
     zenith=zenith.lerp(Color("344b5e"),storm*day)
     horizon=horizon.lerp(Color("7690a3"),storm*day)
     var shine:=Color("fff0cf").lerp(Color("ff9757"),dusk).darkened(clampf(1.-day+.66*storm,0,1))
@@ -525,6 +524,10 @@ func lighting(s):
     for flood in apron_spots:
         flood.visible=day<.96 and s.pos.distance_squared_to(Vector3(-309,4,0))<460.*460.
         if flood.visible: flood.light_energy=(1.-day)*1.96
+    if is_instance_valid(hero):
+        asphalt.set_shader_parameter("origin",s.pos)
+        asphalt.set_shader_parameter("shape",Vector3(hero.r,hero.body_length,hero.span))
+        asphalt.set_shader_parameter("bearing",Vector2(cos(s.hdg),sin(s.hdg)))
     asphalt.set_shader_parameter("night",1.-day)
     strip_material.set_shader_parameter("night",1.-day)
     strip_material.set_shader_parameter("snow",float(s.weather==5))
@@ -550,13 +553,13 @@ func lighting(s):
         grass.set_shader_parameter("snow",float(s.weather==5))
         relief.set_shader_parameter("snow",float(s.weather==5))
         last_weather=s.weather
-    env.ambient_light_color=Color("88a6df").lerp(Color("c6ddff"),day)
-    env.ambient_light_energy=.23+.37*day+flash
+    env.ambient_light_color=Color("6989bf").lerp(Color("afbfd9"),day)
+    env.ambient_light_energy=.214+.292*day+flash
     light_shader.set_shader_parameter("night",1.-day)
     env.fog_light_color=horizon
-    env.fog_light_energy=.55+.29*day
-    env.fog_density=[.000094,.000117,.000241,.000328,.000975,.000407][s.weather]
+    env.fog_light_energy=.42+.37*day
+    env.fog_density=[.000098,.000121,.000241,.000328,.000975,.000407][s.weather]*(1.-.67*smoothstep(1150.,6700.,s.pos.y))
     sun.look_at(-dir if y>0 else dir,Vector3.UP)
     sun.light_color=Color("b8d3ff") if y<0 else Color("fff4dc").lerp(Color("ffb272"),dusk)
-    sun.light_energy=(.106+.718*day)*(1.-storm*.81)+flash*2.08
+    sun.light_energy=(.106+.83*day)*(1.-storm*.87)+flash*2.08
 

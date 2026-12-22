@@ -1,6 +1,8 @@
 extends Node3D
 const Geo=preload("res://geometry.gd")
 const Profiles=preload("res://spools.gd")
+var low_speed:MeshInstance3D
+var high_speed:MeshInstance3D
 var rotor:MeshInstance3D
 var sleeve:MeshInstance3D
 var metal:=ShaderMaterial.new()
@@ -101,11 +103,19 @@ func build(jet,where:Vector3):
                 f.cols[first+2]=Color(.4,d,0.)
     # Fan backplate fills the gaps at oblique angles and on the blurred disk.
     lathe(f,[[.198,.821],[.198,0.]],.8)
-    lathe(f,[[.115,.185],[.045,.186],[-.023,.181],[-.073,.173],[-.145,.148],
+    var hub:=Geo.new()
+    lathe(hub,[[.115,.185],[.045,.186],[-.023,.181],[-.073,.173],[-.145,.148],
         [-.236,.110],[-.293,.077],[-.328,.052],[-.345,.03],[-.35,.001]],.02)
     fan_mat.shader=preload("res://rotor.gdshader")
-    rotor=f.finish(self,true,false,fan_mat)
+    rotor=hub.finish(self,true,false,fan_mat)
     rotor.position.z=-1.022
+    low_speed=f.finish(rotor,true,false,fan_mat)
+    var disc:=Geo.new()
+    # At speed, render the time-averaged blade envelope. The hub remains
+    # three-dimensional and independent of the cheaper high-speed surface.
+    lathe(disc,[[-.048,.818],[-.022,.72],[.013,.51],[.019,.153]],.8)
+    high_speed=disc.finish(rotor,true,false,fan_mat)
+    high_speed.visible=false
 
 func illuminate(day:float,zenith:Color,horizon:Color,dir:Vector3,sun:Color):
     metal.set_shader_parameter("top",zenith)
@@ -121,6 +131,8 @@ func update(shafts,i:int,dt:float):
     var shutter:=clampf(dt,.0167,.05)
     blur=smoothstep(.12,.78,rps*blades*shutter)
     var spin:float=shafts.phase[i]
+    low_speed.visible=blur<.994
+    high_speed.visible=not low_speed.visible
     rotor.rotation.z=spin
     fan_mat.set_shader_parameter("blur",blur)
     fan_mat.set_shader_parameter("angle",spin)

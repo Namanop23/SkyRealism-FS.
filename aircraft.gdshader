@@ -45,12 +45,26 @@ void fragment(){
         lines=.27*seam(pos.z*1.12,.005);
     }
     if(!OUTPUT_IS_SRGB){paint=pow(paint,vec3(2.2));}
-    ALBEDO=paint*(1.-min(lines,.38));
+    float wingroot=exp(-pow(abs(pos.y/radius+.396)*3.12,2.)-pow(abs(pos.z/length_m)*7.4,2.));
+    float underside=smoothstep(.11,.94,-n.y);
+    float lower=1.-smoothstep(-.75,.43,pos.y/radius);
+    float dirt=clamp(.087*lower+.27*wingroot+.111*underside,.0,.44);
+    if(wing){
+        float chord=pos.z-abs(pos.x)*.45;
+        float rivets=seam(abs(pos.x)*8.3,.035)*seam(chord*.59,.015);
+        lines+=.13*rivets+.105*seam(chord*.59,.003);
+        dirt+=.189*underside;
+    }else if(abs(pos.x)<radius*1.02){
+        float radome=seam((pos.z/length_m+.456)*.88,.00056);
+        lines+=radome*.35+.12*seam(pos.y/radius*.633,.0017);
+    }
+    ALBEDO=paint*(1.-min(lines,.38))*(1.-dirt);
+    AO=1.-min(.83,dirt);
     METALLIC=metallic;
     ROUGHNESS=(dark?.142:(wing?.36:.254))-.077*wet;
     SPECULAR=dark?.74:.55;
     // Analytic lacquer reflections keep the frame cost independent of the number of jets.
-    EMISSION=(env*(.025+.30*fres+(dark?.31:.0))+sun_tint*glint*.42)*(.08+.92*day);
+    EMISSION=(env*(.023+.221*fres+(dark?.234:.0))+sun_tint*(.67*glint+.079*pow(max(dot(r,sun_dir),0.),13.)))*(.08+.92*day);
     if(dark && abs(pos.x)<1.03*radius && abs(pos.z)<.39*length_m && pos.y>-.18*radius){
         EMISSION+=vec3(1.,.67,.34)*night*(.41+.21*sin(floor(pos.z*1.234)*43.));
     }

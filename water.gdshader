@@ -16,10 +16,14 @@ void fragment(){
     vec2 n=texture(ripples,uv+vec2(.013,.03)*time_w).xy;
     vec2 m=texture(ripples,uv*2.37+time_w*vec2(.012,-.025)).xy;
     float f=pow(1.-max(v.y,0.),3.);
-    vec3 N=normalize(vec3((n.x-.5)*.32,1.,(m.y-.5)*.208));
+    vec2 small=texture(ripples,uv*8.33+time_w*vec2(.049,.087)).rg-.5;
+    float side=texture(ripples,uv*vec2(.45,3.1)-time_w*.024).r-.5;
+    vec3 N=normalize(vec3((n.x-.5)*.26+.21*small.x,1.,(m.y-.5)*.19+.14*small.y+.071*side));
     float s=max(0.,dot(reflect(-v,N),sun_direction));
     float depth=texture(ripples,p.xz*.00028).r;
-    vec3 sea=mix(vec3(.003,.053,.099),vec3(.014,.24,.236),smoothstep(.21,.95,depth))*light;
+    vec3 sea=mix(vec3(.002,.025,.06),vec3(.016,.173,.184),smoothstep(.21,.95,depth))*light;
     if(OUTPUT_IS_SRGB){sea=pow(sea,vec3(.4545));}
-    ALBEDO=mix(sea*(.89+.21*n.x+.072*m.x),tint,.72*f)+glint*(.19*pow(s,15.)+1.28*pow(s,288.));
+    float gusts=texture(ripples,p.xz*.00094+time_w*.003).r;
+    vec3 horizon=mix(tint,vec3(.24,.46,.65)*light,smoothstep(.01,.5,v.y));
+    ALBEDO=mix(sea*(.79+.19*n.x+.085*m.x+.156*gusts),horizon,.73*f)+glint*(.057*pow(s,10.)+.29*pow(s,102.)+2.7*pow(s,614.));
 }

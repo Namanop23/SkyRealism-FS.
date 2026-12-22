@@ -467,16 +467,22 @@ func undercarriage():
             for side in [-1,1]:
                 var hub:Vector3=axle+Vector3.RIGHT*side*h*.58
                 var prev:=Vector3.ZERO
-                for k in 21:
-                    var y:=Vector3(0,cos(TAU*k/20.),sin(TAU*k/20.))*h
+                for k in 33:
+                    var y:=Vector3(0,cos(TAU*k/32.),sin(TAU*k/32.))*h
                     if k>0:
                         var x:=Vector3.RIGHT*.34*h
                         trunks.quad(hub-x+y,hub+x+y,hub+x+prev,hub-x+prev,Color("1a2027"),(prev+y).normalized())
                         for sign_x in [-1.,1.]:
                             var face:Vector3=hub+x*sign_x
                             var normal:Vector3=Vector3.RIGHT*sign_x
-                            trunks.quad(face+y,face+prev,face+prev*.53,face+y*.53,Color("141920"),normal)
-                            trunks.quad(face+y*.53,face+prev*.53,face,face,STEEL if k%2 else Color("515867"),normal)
+                            var raised:=face+normal*.06*h
+                            trunks.quad(face+y,face+prev,raised+prev*.895,raised+y*.895,Color("232429"),(normal+(y+prev).normalized()).normalized())
+                            trunks.quad(raised+y*.895,raised+prev*.895,face+prev*.531,face+y*.531,Color("15171b"),normal)
+                            trunks.quad(face+y*.531,face+prev*.531,face+prev*.465,face+y*.465,Color("b2b8b5"),normal)
+                            trunks.quad(face+y*.465,face+prev*.465,face+prev*.284,face+y*.284,Color("39404a") if k%4 in [0,1] else Color("757d82"),normal)
+                            trunks.quad(face+y*.284,face+prev*.284,raised,raised,Color("959c9d"),normal)
+                            if k%4==0 and sign_x==side:
+                                trunks.oval(raised+y*.213,Vector3.ONE*.028*h,Color("393e43"),5,3)
                     prev=y
     trunks.finish(wheels)
 

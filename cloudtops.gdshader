@@ -10,21 +10,28 @@ uniform float shift;
 uniform vec3 sun_direction;
 varying vec3 p;
 float density(vec2 uv){
-    return texture(puffs,uv).r*.61+texture(puffs,uv*2.65+.16).r*.25+texture(puffs,uv*7.7).r*.14;
+    float broad=texture(puffs,uv).r;
+    vec2 bend=(texture(puffs,uv*2.3+.38).rr-.5)*vec2(.033,-.019);
+    return broad*.53+texture(puffs,uv*3.71+.16+bend).r*.27+texture(puffs,uv*10.2+bend).r*.14+texture(puffs,uv*24.6).r*.06;
 }
 void vertex(){
     p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
 void fragment(){
-    // Look back down through the same drifting density field as the sky.
     vec3 ray=p-CAMERA_POSITION_WORLD;
-    vec2 uv=vec2(p.x,p.z-shift)*.000039+vec2(travel*.47,.0165);
+    vec2 uv=vec2(p.x,p.z-shift)*.000053+vec2(travel*.47,.0165);
     float d=density(uv);
-    float height=smoothstep(.615-.283*coverage,.727-.276*coverage,d);
-    float s=density(uv+sun_direction.xz*.012);
-    float rim=clamp(.39+height*.44+1.64*(d-s),.0,1.);
-    vec3 tint=mix(vec3(.545,.614,.738),vec3(1.,.993,.932),rim);
-    tint=mix(tint,tint*vec3(1.,.742,.618),dusk);
+    vec2 parallax=normalize(ray).xz*(d-.54)*.069;
+    d=.75*density(uv-parallax)+.25*d;
+    float base=.626-.301*coverage;
+    float height=smoothstep(base,base+.087,d);
+    float s=density(uv-parallax+sun_direction.xz*.009);
+    float lit=clamp(.48+4.33*(d-s)+.283*height,.0,1.);
+    vec3 shade=mix(vec3(.332,.431,.593),vec3(.332,.291,.424),dusk);
+    vec3 bright=mix(vec3(1.,.999,.995),vec3(1.,.785,.598),dusk);
+    vec3 tint=mix(shade,bright,lit);
+    float silver=pow(max(0.,dot(normalize(ray),sun_direction)),8.);
+    tint+=vec3(.32,.237,.142)*silver*(1.-.55*height);
     ALBEDO=tint*(.061+.961*daylight)*(1.-storm*.46);
-    ALPHA=height*.903*smoothstep(8.,193.,-ray.y)*(1.-smoothstep(9300.,19200.,length(ray.xz)));
+    ALPHA=height*.97*smoothstep(8.,145.,-ray.y)*(1.-smoothstep(8300.,19500.,length(ray.xz)));
 }

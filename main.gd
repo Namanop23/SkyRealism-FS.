@@ -121,7 +121,7 @@ func open_desk():
     if cabin: cabin.visible=false
     s=Flight.new()
     s.configure(airframe,2,weather,HOURS[hour],plane.wheel_height)
-    s.pos=Vector3(2260,755,467)
+    s.pos=Vector3(2480,1765,467)
     s.actions.clear()
     s.legs=0
     s.flap_amount=0
@@ -140,6 +140,7 @@ func start(test_engines:=false):
     intake_angle=.31
     s.configure(airframe,0 if test_engines else mode,weather,HOURS[hour],plane.wheel_height)
     if test_engines:
+        print("SkyRealism engine test")
         s.runup=true
         s.running=false
         s.reverse=false
@@ -163,7 +164,8 @@ func start(test_engines:=false):
     if tilt: trim=Input.get_accelerometer()
     world.tick(s,0)
     position_camera(0.)
-    radio.launch(Jet.FLEET[airframe][9])
+    radio.launch(Jet.FLEET[airframe][9],s)
+    radio.plant.listener(s,view,plane,unit_index)
     radio.tick(s)
     print("SkyRealism flight started")
 
@@ -205,6 +207,7 @@ func _physics_process(dt):
     if not s.failed.is_empty():
         switch_page("failed")
         return
+    radio.plant.listener(s,view,plane,unit_index)
     radio.tick(s)
 
 func _process(dt):
@@ -230,12 +233,12 @@ func position_camera(dt:float):
     if cabin and s.camera!=6 and cabin.visible: cabin.visible=false
     view.near=.47
     if not in_flight:
-        var yaw:= -1.31
+        var yaw:= -1.62
         var b:=Basis(Vector3.UP,yaw)
-        plane.basis=b*Basis.from_euler(Vector3(.034,0,-.119+.036*sin(.216*t)))
-        view.fov=32.
-        var angle:float=-2.06+.17*sin(t*.12)
-        var arm:=b*Vector3(sin(angle),.18+.055*sin(t*.147),cos(angle)).normalized()
+        plane.basis=b*Basis.from_euler(Vector3(.05,0,-.262+.044*sin(.216*t)))
+        view.fov=29.3
+        var angle:float=-2.265+.166*sin(t*.12)
+        var arm:=b*Vector3(sin(angle),.082+.068*sin(t*.147),cos(angle)).normalized()
         var right:=Vector3.UP.cross(arm).normalized()
         var extent:=maxf(span,length*.98)
         var focus:Vector3=s.pos-right*extent*.286+Vector3.UP*extent*.012
@@ -293,8 +296,8 @@ func position_camera(dt:float):
             var sig:=signf(unit.position.x)
             var forward:bool=s.camera==10
             var aim:Vector3=unit.position+Vector3.BACK*u*(-1.1 if forward else .81)
-            var offset:=Vector3(sig*intake_angle,.089,-1. if forward else 1.).normalized()
-            view.fov=36.4 if forward else 43.5
+            var offset:=Vector3(sig*intake_angle,.064 if forward else -.139,-1. if forward else 1.).normalized()
+            view.fov=44.8 if s.runup and forward else (35.1 if forward else 39.8)
             view.position=s.pos+b*(aim+offset*u*(4.19 if forward else 4.42))
             view.look_at(s.pos+b*(aim+Vector3(sig*-.11,.0,0.)*u),b.y)
         9:
@@ -388,7 +391,9 @@ func act(key:String):
         "idle":
             s.gas=0.
         "full":
-            if s.running: s.gas=1.
+            if s.running:
+                s.gas=1.
+                print("Static thrust set")
         "release":
             if s.runup and s.shafts.ready and s.running:
                 s.runup=false

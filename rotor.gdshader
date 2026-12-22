@@ -40,7 +40,9 @@ void fragment(){
         float metal=(.103+.158*pow(1.-c,1.62)+.325*edge)*(.84+.37*light);
         if(COLOR.r>.63) metal=.046;
         // Rotational average replaces aliasing at high blade-passing rates.
-        float silk=.162+.05*light+.029*cos(x*8.2)+.008*cos(x*72.)+.004*sin(x*161.);
+        float silk=.179+.05*light+.034*cos(x*8.2)+.009*cos(x*72.)+.004*sin(x*161.);
+        silk+=.024*exp(-abs(x-.69)*70.)+.028*exp(-abs(x-.91)*92.);
+        silk+=.055*pow(max(0.,cos(az+angle-2.26)),6.)*x;
         float shade=(.52+.48*smoothstep(.20,.49,x))*(1.-.54*smoothstep(.80,1.,x));
         rgb=graphite*mix(metal,silk,blur)*shade;
         rgb+=vec3(.023,.021,.018)*smoothstep(.95,.97,x);

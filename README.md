@@ -1,6 +1,15 @@
-# SkyRealism Horizon 0.7.0 preview
+# SkyRealism Turbine 0.8.0
 
-SkyRealism Horizon builds on the existing SkyRealism Bay game in Godot 4.4.1. All airframes, airports and modes are free and playable offline in landscape on ARM64 and x86-64 Android. The Horizon branch workflow builds **SkyRealism Horizon** with its own application ID, `org.skyrealism.fs.bay.preview`. It keeps its settings separate from earlier installations. No sign-in or microphone is required.
+An offline Android flight game built on SkyRealism Horizon 0.7.0 in Godot 4.4.1. All eight aircraft, routes and camera modes are free. The app runs in landscape on ARM64 and x86-64. The Android ID `org.skyrealism.fs.bay.turbine` keeps this build separate from Horizon and Bay. Its settings start fresh. Keep your previous installation to retain its settings.
+
+## Try the engines
+
+1. Choose an aircraft, airline and time of day. Tap **Engine test** on the flight deck. The brakes hold the aircraft in place.
+2. Tap **Start engines**. Watch the starter increase core speed (N2), followed by fan speed (N1). The engines start in sequence. Use **Switch engine** to inspect a different intake. Drag across the engine to change the angle.
+3. Select **Full thrust** or move **THR**. Switch between **Intake**, **Exhaust** and **Cockpit** to compare the sound. Tap **Idle**, then **Shut down** and wait for the fans to stop.
+4. **Take off** releases the brakes and returns to Chase once the engines are ready. **Flight deck** exits the test. During flight, tap the camera name and choose **Intake** or **Exhaust** at any time.
+
+The fan, spinner, live engine gauges and mix use the same shaft simulation. Low speeds show twisted individual blades. At higher speeds an averaged rotating surface and shutter-integrated spiral reduce strobing. Staggered starts, coast-down, moving reverse sleeves, model-specific pitch, sound attenuation through the cockpit walls and Doppler shifts in stationary cameras are simulated. Timings are condensed for play. Profiles and RPM are illustrative, not aircraft specifications.
 
 ## Your first gate flight
 
@@ -22,7 +31,7 @@ On the flight deck, tap the arrows to choose an aircraft and an airline. Tap the
 * **MAP** toggles a north-up moving map. Your jet is cyan. Other aircraft are amber. The green guide extends south from runway 36. The readout shows the bearing toward the landing point and distance to the runway threshold. The game ends if you leave the region.
 * **SYS** controls the engines while stopped, exterior lights, wipers, brakes, spoilers and flaps. Wipers are visible in cockpit view during rain and storms.
 * **ATC** plays spoken pilot requests, replies, weather reports, traffic and go-arounds for Coastal 23. The radio uses offline scripted dialogue, traffic chatter and flight events. There is no live radio, free-form speech recognition or connection to air traffic services.
-* Tap the camera name to choose Chase, Cockpit, Left wing, Right wing, Orbit, Fly-by, Cabin, Ramp, Console or Tower. Drag in Orbit to move the camera. You can also hide the HUD. Tap HUD to restore it.
+* Tap the camera name to choose Chase, Cockpit, Left wing, Right wing, Orbit, Fly-by, Cabin, Ramp, Console, Tower, Intake or Exhaust. Drag in Orbit to move the camera. You can also hide the HUD. Tap HUD to restore it.
 * Tap weather and time to change conditions. Clear, Clouds, Rain, Storm, Fog and Snow affect wind, turbulence, visibility or braking. Changing weather cycles every 90 seconds. Local time can freeze, run in real time or advance at 60× or 360×.
 * Pause to enable tilt steering, toggle hints or mute the audio. Hold the phone at the angle you want to use for level flight as you resume.
 
@@ -36,21 +45,22 @@ Gate flights use great-circle distances between published airport reference poin
 
 ## Build and verify
 
-Open `project.godot` in Godot 4.4.1 or run the Android APK workflow. The workflow imports the project, runs the flight and control tests, exports and signs the debug build and checks the signature. The **SkyRealism-Android** artifact contains **SkyRealism.apk**. FlightViews holds internal rendering checks. The development branch also tries an Android emulator launch on a fresh test device. CI uses a temporary debug key by default, so installation over another preview from a different run may fail. For consistent preview updates the repository owner can set the Actions secret `HORIZON_DEBUG_KEYSTORE_BASE64` to a base64-encoded Android debug keystore (standard debug credentials and alias). Keep the private keystore out of source control and artifacts. The preview workflow uses the run number as the Android version code. A local export or a build on main uses the original Bay application ID.
+Open `project.godot` in Godot 4.4.1 or use the Android APK workflow on `feature/skyrealism-turbine`. The workflow imports and tests the game, exports a debug APK and verifies its signature before the Android emulator check. The **SkyRealism-Android** artifact contains **SkyRealism.apk**. **FlightViews** and **TurbineMovie** contain game renders. CI uses temporary debug keys. Future builds with a different key cannot replace this installation in place. A local export can use your own stable signing key. Never commit a private signing key.
 
 ```sh
 godot --headless --editor --import --path .
 godot --headless --path . --script res://tests/physics.gd
 godot --headless --path . --script res://tests/route.gd
 godot --headless --path . --script res://tests/controls.gd
+godot --headless --path . --script res://tests/engines.gd
 godot --headless --path . --script res://tests/preview.gd
 ```
 
-The physics suite runs 96 scenarios covering takeoff and automated landing for every aircraft in each weather preset. The controls suite sends touch events through the interface and tests a full departure plus a separate landing. The route suite checks 16 complete assisted journeys, including stops, terrain clearance, distance continuity, arrival and shutdown. Rendering tests exercise the cameras and panels. Run the tests with a clean user data directory.
+The physics suite runs 96 scenarios covering takeoff and automated landing for every aircraft in each weather preset. The controls suite sends touch events through the interface and tests a full departure plus a separate landing. The route suite checks 16 complete assisted journeys, including stops, terrain clearance, distance continuity, arrival and shutdown. The engine suite checks spool timing, camera selection, audio changes, shutdown, reverse and touchdown for each aircraft. Rendering tests exercise the cameras and panels. Run the tests with a clean user data directory.
 
 ## Audio, engine and licenses
 
-Three shared engine loops were cut from real aircraft recordings hosted on Wikimedia Commons. They were downmixed, filtered, resampled, level-adjusted, crossfaded and encoded as Ogg Vorbis. Engine power changes their playback rate and volume. They are mixed at runtime with separate synthesized wind, fan and runway sounds. Reproduction of an individual engine type is approximate.
+Three shared engine loops were cut from real aircraft recordings hosted on Wikimedia Commons. They were downmixed, filtered, resampled, level-adjusted, crossfaded and encoded as Ogg Vorbis. These recordings provide a subdued field layer. Eleven original sounds in `audio/plant` were synthesized using `.github/sound/powerplant.py`. Separate intake, core, blade passage, exhaust, fan harmonics, cabin, wind, wheel, ignition and touchdown layers respond to the selected aircraft, view and flight conditions. Reproduction of an individual engine type is approximate.
 
 * `audio/airbus.ogg` uses [Start einer Airbus A320 (Air Berlin)](https://commons.wikimedia.org/wiki/File:Start_einer_Airbus_A320_%28Air_Berlin%29.oga) by Frank Schwichtenberg (Huhu Uet), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 * `audio/boeing.ogg` uses [Boeing 737, stationair, taxiën en vliegen](https://commons.wikimedia.org/wiki/File:Boeing_737,_stationair,_taxi%C3%ABn_en_vliegen_-_SoundCloud_-_Beeld_en_Geluid.ogg) by Beeld en Geluid, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). The adapted 737 audio loop is separately distributed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
