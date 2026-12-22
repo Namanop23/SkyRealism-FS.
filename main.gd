@@ -10,7 +10,7 @@ var deck
 var cabin
 var ramp=Ramp.new()
 var route:=0
-var fps_mode:=0
+var fps_mode:=1
 var last_shift:=0.
 var redraw_time:=0.
 const Radio=preload("res://radio.gd")
@@ -70,7 +70,7 @@ func load_preferences():
     hour=clampi(int(cfg.get_value("deck","hour",2)),0,3)
     mode=clampi(int(cfg.get_value("deck","mode",0)),0,3)
     route=clampi(int(cfg.get_value("deck","route",0)),0,1)
-    fps_mode=clampi(int(cfg.get_value("deck","fps_mode",0)),0,2)
+    fps_mode=clampi(int(cfg.get_value("deck","fps_mode",1)),0,2)
     selected_rate=clampi(int(cfg.get_value("deck","rate",1)),0,3)
     evolving=bool(cfg.get_value("deck","dynamic",false))
     tilt=bool(cfg.get_value("controls","tilt",false))
@@ -138,6 +138,7 @@ func start(test_engines:=false):
     s=Flight.new()
     unit_index=0
     intake_angle=.31
+    if deck: deck.seat=Vector2.ZERO
     s.configure(airframe,0 if test_engines else mode,weather,HOURS[hour],plane.wheel_height)
     if test_engines:
         print("SkyRealism engine test")
@@ -155,6 +156,7 @@ func start(test_engines:=false):
         print("SkyRealism gate start EWR to ",Journey.CODES[route])
         orbit=Vector2(-.91,.278)
     else:
+        s.camera=1
         orbit=Vector2(-2.24,.22)
     last_shift=0.
     s.auto_weather=evolving
@@ -267,7 +269,7 @@ func position_camera(dt:float):
                 deck.build(airframe,view)
             deck.tick(s)
             view.position=s.pos+b*Vector3(-.41*radius,radius*.443,-.397*length)+a*.21
-            view.basis=b*Basis(Vector3.RIGHT,-.695 if s.camera==8 else -.095)
+            view.basis=b*Basis(Vector3.RIGHT,-.145)*deck.head(s.camera==8)
         6:
             view.near=.061
             view.fov=70.
@@ -367,6 +369,8 @@ func act(key:String):
         "quick":
             mode=0
             save_preferences()
+        "forward":
+            if deck: deck.seat=Vector2.ZERO
         "console":
             act("view1" if s.camera==8 else "view8")
         "prev","next":
@@ -471,6 +475,7 @@ func act(key:String):
             switch_page("")
         _:
             if key.begins_with("view"):
+                if deck and key=="view1": deck.seat=Vector2.ZERO
                 s.camera=clampi(int(key.substr(4)),0,Flight.VIEWS.size()-1)
                 flyby_set=false
                 switch_page("")

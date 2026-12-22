@@ -125,7 +125,7 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("T U R B I N E     /     0.8",x+239,55+y,14,AQUA,182,0,true)
+    label("A L T I T U D E    /   0.9",x+239,55+y,14,AQUA,182,0,true)
     var gate:bool=root.mode==3
     label(("E W R     /     "+Trip.CODES[root.route]) if gate else "M E R I D I A N    B A Y",x,133+y,17,LIME,399,0,true)
     var right:=w-pad-313.
@@ -183,21 +183,18 @@ func precipitation():
         var d:float=.4+fmod(n*.674,1.)
         var y:=fposmod(n*173.47+t*d*(103. if flakes else 927.),h+39.)-26.
         var x:=fposmod(n*371.6-t*(53. if flakes else 263.)+cos(n*38.+t)*9.,w)
-        if s.camera==1 and (y<.117*h or y>.455*h or absf(x-mid)>265.+y*.37): continue
+        if s.camera==1 and (y<.045*h or y>h*.444+root.deck.seat.y*545. or absf(x-mid)>446.+y*.43): continue
         if flakes: draw_circle(Vector2(x,y),1.95*d,Color(1.,1.,1.,.42))
         else: line(Vector2(x,y),Vector2(x-5*d,y+23*d),Color(.81,.93,1.,.256),1.24)
     if s.camera==1 and not flakes:
-        var pivot:=Vector2(mid-281,h*.511)
-        var ang:float=-.484+.448*sin(t*4.87) if s.wipers else -.049
-        var b:=Vector2.from_angle(ang)
+        var pivot:=Vector2(mid-328,h*.476)
         for n in 61:
             var p:=Vector2(mid-319+fmod(n*137.9,638.),.153*h+fposmod(n*79.14+t*17,h*.337))
+            if p.y>h*.437+root.deck.seat.y*545.: continue
             if s.wipers and p.distance_to(pivot)<440 and p.x>mid-423: continue
             draw_circle(p,2.55,Color("96b7cb88"))
             draw_arc(p,2.15,-PI*.93,-PI*.22,7,WHITE,1.,true)
-        line(pivot,pivot+b*247.,Color("182838"),5.)
-        line(pivot+b*112.,pivot+b*374.,INK,6.)
-        draw_circle(pivot+b*245,6.,MIST)
+
     if root.world.flash>0: draw_rect(Rect2(0,0,w,h),Color(.87,.92,1.,.48*root.world.flash))
 
 func moving_map():
@@ -298,13 +295,15 @@ func hud():
     var sp:bool=s.stall or speed>400. if not s.ground else false
     button("pause","II",pad,top,60,55,false,24)
     button("conditions",Flight.WEATHERS[s.weather]+"  "+clock_text(),pad+69,top,146,55,false,17)
-    var metrics:=[["KNOTS","%03d"%roundi(speed)],["ALT  FT","%d"%roundi(s.agl()*3.28084)],["HDG","%03d°"%hdg],["FT / MIN","%+d"%roundi(s.vz*196.85)],["G LOAD","%.2f"%s.g_force]]
-    box(mid-304,top,608,63,SHADE,14,Color("b7deef45"))
-    for i in metrics.size():
-        var x:=mid+(i-2)*117.
-        centre(metrics[i][0],x,top+15,13,AQUA,110,true)
-        centre(metrics[i][1],x,top+41,25,RED if sp and i==0 else WHITE,110,true)
-        if i!=4: line(Vector2(x+58,top+15),Vector2(x+58,top+49),Color("bddbeb32"),1)
+    var inside:bool=s.camera in [1,8]
+    if not inside:
+        var metrics:=[["KNOTS","%03d"%roundi(speed)],["ALT  FT","%d"%roundi(s.agl()*3.28084)],["HDG","%03d°"%hdg],["FT / MIN","%+d"%roundi(s.vz*196.85)],["G LOAD","%.2f"%s.g_force]]
+        box(mid-304,top,608,63,SHADE,14,Color("b7deef45"))
+        for i in metrics.size():
+            var x:=mid+(i-2)*117.
+            centre(metrics[i][0],x,top+15,13,AQUA,110,true)
+            centre(metrics[i][1],x,top+41,25,RED if sp and i==0 else WHITE,110,true)
+            if i!=4: line(Vector2(x+58,top+15),Vector2(x+58,top+49),Color("bddbeb32"),1)
     button("atc","ATC",w-pad-217,top,75,55,root.screen=="atc")
     button("cam",Flight.VIEWS[s.camera],w-pad-134,top,134,55,root.screen=="cam",18)
     if root.screen!="": return
@@ -314,10 +313,14 @@ func hud():
         box(mid-wide*.5,89,wide,43,Color("061624db"),8)
         label(root.radio.speaker,mid-wide*.5+12,110,14,LIME,139,0,true)
         label(text,mid-wide*.5+159,110,17,WHITE,wide-174)
-    button("map","MAP",pad,83,74,44,root.map_visible,16)
-    button("systems","SYS",pad+81,83,74,44,false,16)
-    if s.camera in [1,8]:
-        button("console","Windshield" if s.camera==8 else "Console",pad+163,83,116,44,false,16)
+    var py:=15 if inside else 83
+    var px:=pad+224 if inside else pad
+    button("map","MAP",px,py,74,55 if inside else 44,root.map_visible,16)
+    button("systems","SYS",px+81,py,74,55 if inside else 44,false,16)
+    if inside:
+        button("console","Windshield" if s.camera==8 else "Console",px+163,py,116,55,false,16)
+        if s.camera==1 and root.deck.seat.length()>.017:
+            button("forward","Recenter",mid-63,py,126,55,false,16)
     if s.trip.active:
         var task:String=s.trip.title(s)
         var ready:bool=s.trip.phase in [Trip.COLD,Trip.POWER,Trip.READY,Trip.RELEASE,Trip.LINEUP,Trip.FLY,Trip.SHUTDOWN]
@@ -326,7 +329,9 @@ func hud():
         label("EWR  /  "+Trip.CODES[s.trip.route]+"       %d%%"%roundi(100.*clampf(1.-s.trip.remaining(s)/s.trip.metres,0.,1.)),w-pad-bw,156,16,WHITE,bw,2,true)
     if root.map_visible: moving_map()
     if s.camera==8:
-        centre("Drag knobs up or down to adjust    •    Drag a thrust lever to change power",mid,h-32,16,WHITE,720,true)
+        if root.help:
+            box(pad,h-63,268,45,SHADE,10)
+            centre("Drag a knob or lever up or down",pad+134,h-41,14,WHITE,255,true)
         return
     if s.camera==0:
         var p:=Vector2(mid,h*.345)
@@ -337,7 +342,7 @@ func hud():
         draw_circle(p,3.,LIME)
     if s.camera in [10,11] and not root.map_visible: engine_scope()
     if s.camera==4: centre("Drag to orbit",mid,160,17,WHITE)
-    if s.status==4 and s.camera in [0,1] and not s.ground:
+    if s.status==4 and s.camera==0 and not s.ground:
         var p:=Vector2(mid,h*.386)
         var glideslope:=clampf((s.agl()-(s.pos.z-1260.)*.0524)*1.2,-59.,59.)
         for j in range(-2,3):
@@ -347,13 +352,22 @@ func hud():
         draw_circle(p+Vector2(clampf(-s.pos.x,-60.,60.),75),6.,Color("ef81ff"))
     stick=Vector2(pad+99,h-190)
     throttle()
-    draw_circle(stick,97,Color("00152866"))
-    draw_arc(stick,96,0,TAU,68,Color("d3f7ff91"),2.,true)
-    line(stick-Vector2(0,79),stick+Vector2(0,79),Color("ffeedd69"),1.65)
-    line(stick-Vector2(79,0),stick+Vector2(79,0),Color("ffeedd69"),1.65)
-    draw_circle(stick+s.stick*74.,32,Color("bcd6e685"))
-    draw_circle(stick+s.stick*74.,23,Color("ecf9ffdb"))
-    centre("PULL UP",stick.x,stick.y+73,12,WHITE,103,true)
+    if inside:
+        draw_circle(stick,87,Color("03080e42"))
+        draw_arc(stick,86,0,TAU,68,Color("d8eafa78"),1.5,true)
+        for j in 4:
+            var dir:=Vector2.from_angle(j*PI*.5)
+            line(stick+dir*57.,stick+dir*85.,Color("ebf4ff82"),2.)
+        draw_circle(stick+s.stick*74.,21.,Color("d2e9f283"))
+        draw_circle(stick+s.stick*74.,8.,WHITE)
+    else:
+        draw_circle(stick,97,Color("00152866"))
+        draw_arc(stick,96,0,TAU,68,Color("d3f7ff91"),2.,true)
+        line(stick-Vector2(0,79),stick+Vector2(0,79),Color("ffeedd69"),1.65)
+        line(stick-Vector2(79,0),stick+Vector2(79,0),Color("ffeedd69"),1.65)
+        draw_circle(stick+s.stick*74.,32,Color("bcd6e685"))
+        draw_circle(stick+s.stick*74.,23,Color("ecf9ffdb"))
+        centre("PULL UP",stick.x,stick.y+73,12,WHITE,103,true)
     hit("stick",stick.x-114,stick.y-112,228,222)
     button("left","RUD  L",pad,h-74,91,58,false,16)
     button("right","RUD  R",pad+99,h-74,91,58,false,16)
@@ -362,11 +376,17 @@ func hud():
     var controls:=[["gear","Gear "+("↓" if s.gear else "↑"),s.gear],["flap","Flaps "+["0","1","2","FULL"][s.flap],s.flap>0],["spoiler","Spoilers",s.spoilers],["ap","AP  •  ILS" if s.ils else "AP",s.ap]]
     for i in 4:
         var row:Array=controls[i]
-        button(row[0],row[1],mid-285+144*i,h-72,136,55,row[2],18)
+        if inside:
+            var xx:=mid-262.+132*i
+            box(xx,h-51,125,45,Color("0a111cdc"),8,Color("c9e1fc4d"))
+            if row[2]: box(xx+22,h-12,81,3,LIME,1)
+            centre(row[1],xx+62.5,h-30,16,LIME if row[2] else WHITE,118,true)
+            hit(row[0],xx,h-54,125,53)
+        else: button(row[0],row[1],mid-285+144*i,h-72,136,55,row[2],18)
     var note:String=s.advice()
     if (root.help or s.notice_time>0 or s.stall or s.status==6) and note!="":
         var bw:=clampf(font.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+44,230,641)
-        var y:float=142 if s.camera==1 else h-130
+        var y:float=(140 if root.radio.caption!="" else 84) if s.camera==1 else h-130
         box(mid-bw*.5,y,bw,41,SHADE,13)
         centre(note,mid,y+20,17,RED if s.stall else WHITE,bw-22,true)
 
@@ -495,6 +515,10 @@ func press(id:int,p:Vector2):
             held[id]="deck/"+key
             startpos[id]=p
             return
+        if root.s.camera==1:
+            held[id]="look"
+            startpos[id]=p
+            return
     if root.in_flight and root.screen=="" and root.s.camera in [10,11]:
         held[id]="engine_look"
         startpos[id]=p
@@ -530,6 +554,11 @@ func drag(id:int,p:Vector2):
             sim.gas=clampf((power.y+90.-p.y)/182.,0.,1.)
             if sim.gas>.12: sim.reverse=false
         "left","right": sim.yaw=-1. if held[id]=="left" else 1.
+        "look":
+            var delta:Vector2=p-startpos[id]
+            root.deck.seat.x=clampf(root.deck.seat.x-delta.x*.00156,-.24,.42)
+            root.deck.seat.y=clampf(root.deck.seat.y+delta.y*.00151,-.33,.136)
+            startpos[id]=p
         "engine_look":
             root.intake_angle=clampf(root.intake_angle+(p.x-startpos[id].x)*.0028,-.38,1.54)
             startpos[id]=p
@@ -552,7 +581,7 @@ func release(id:int,p:Vector2):
     match key:
         "stick": root.s.stick=Vector2.ZERO
         "left","right": root.s.yaw=0.
-        "power","orbit","engine_look": pass
+        "power","orbit","look","engine_look": pass
         _:
             if buttons.has(key) and buttons[key].grow(10.).has_point(p):
                 root.act(key.trim_suffix("body"))
@@ -573,6 +602,16 @@ func _input(event):
 
 func throttle():
     power=Vector2(w-pad-58.,h-(270 if s.runup else 242))
+    if s.camera==1:
+        box(power.x-34,power.y-136,68,274,Color("04090f83"),13,Color("c2d7e655"))
+        centre("THR",power.x,power.y-114,14,WHITE,60,true)
+        line(power-Vector2(0,92),power+Vector2(0,90),Color("ccdef35c"),4.)
+        var tick:float=power.y+90.-182.*s.gas
+        line(Vector2(power.x,power.y+90),Vector2(power.x,tick),LIME,4.)
+        box(power.x-24,tick-9,48,18,WHITE,4)
+        centre("%d%%"%roundi(s.gas*100.),power.x,power.y+116,16,WHITE,64,true)
+        hit("power",power.x-53,power.y-122,106,243)
+        return
     box(power.x-49,power.y-147,98,297,Color("081a29b4"),21,Color("aad9ee66"))
     centre("THR",power.x,power.y-121,16,MIST,70,true)
     line(power-Vector2(0,92),power+Vector2(0,90),Color("ccdef368"),6.)

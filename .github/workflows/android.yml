@@ -1,12 +1,13 @@
 name: Android APK
 on:
   push:
-    branches: [feature/skyrealism-turbine]
+    branches: [feature/skyrealism-flightdeck]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
+    if: "!contains(github.event.head_commit.message, '[views]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +61,8 @@ jobs:
           timeout 170 godot --headless --path . --script res://tests/engines.gd 2>&1 | tee /tmp/engines.log
           grep -q 'Engine checks 240 failures 0' /tmp/engines.log
           if grep -E "SCRIPT ERROR|Parse Error|^ERROR:" /tmp/engines.log ; then exit 1; fi
+          godot --headless --path . --script res://tests/shutter.gd 2>&1 | tee /tmp/shutter.log
+          grep -q 'Fan cadence sweeps 48 failures 0' /tmp/shutter.log
           unset XDG_DATA_HOME
           ls -lh ~/.local/share/godot/export_templates/4.4.1.stable/android*
           ls -l "$ANDROID_HOME/build-tools"
@@ -110,13 +113,14 @@ jobs:
           path: ${{ runner.temp }}/views
           if-no-files-found: warn
   demo:
+    if: "!contains(github.event.head_commit.message, '[views]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Capture a live engine start and camera changes
+      - name: Capture the intake and flight deck
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
@@ -129,16 +133,16 @@ jobs:
           ffmpeg=$(PYTHONPATH=/tmp/movie-tools python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
           godot --headless --editor --import --path .
           xvfb-run -a -s '-screen 0 1280x720x24' godot --display-driver x11 --rendering-method gl_compatibility --resolution 960x540 --disable-vsync --write-movie /tmp/runup.avi --fixed-fps 24 --path . --script res://tests/demo.gd 2>&1 | tee /tmp/demo.log
-          grep -q 'Engine recording complete' /tmp/demo.log
+          grep -q 'Flight recording complete' /tmp/demo.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' /tmp/demo.log ; then exit 1; fi
-          "$ffmpeg" -loglevel error -y -i /tmp/runup.avi -map 0:v:0 -map 0:a:0 -pix_fmt yuv420p -c:v libx264 -crf 15 -preset fast -c:a aac -b:a 224k -movflags +faststart /tmp/turbine.mp4
+          "$ffmpeg" -loglevel error -y -i /tmp/runup.avi -map 0:v:0 -map 0:a:0 -pix_fmt yuv420p -c:v libx264 -crf 15 -preset fast -c:a aac -b:a 224k -movflags +faststart /tmp/altitude.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: TurbineMovie
-          path: /tmp/turbine.mp4
+          name: AltitudeMovie
+          path: /tmp/altitude.mp4
           if-no-files-found: error
   android-check:
-    if: github.ref == 'refs/heads/feature/skyrealism-turbine'
+    if: github.ref == 'refs/heads/feature/skyrealism-flightdeck'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     needs: build
@@ -186,7 +190,7 @@ jobs:
           adb shell input keyevent 82
           adb install -r SkyRealism.apk
           package=org.skyrealism.fs.bay
-          if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-turbine' ]]; then package="$package.turbine"; fi
+          if [[ "$GITHUB_REF_NAME" == 'feature/skyrealism-flightdeck' ]]; then package="$package.altitude"; fi
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
           sleep 12
           adb logcat -c
@@ -230,6 +234,9 @@ jobs:
           adb shell input tap 725 104
           sleep 4
           adb exec-out screencap -p > screens/exhaust.png
+          adb shell input tap 878 105
+          sleep 6
+          adb exec-out screencap -p > screens/cockpit.png
           adb shell input tap 111 46
           sleep 3
           adb shell input tap 1219 123

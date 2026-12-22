@@ -10,6 +10,10 @@ var fan_mat:=ShaderMaterial.new()
 var blades:=0
 var base_radius:=0.
 var blur:=0.
+var glide:=0.
+var rpm_blend:=0.
+var shutter:=1./60.
+var last_phase:=-1.
 var section:=0
 const SIDES=80
 # The front of the engine is -Z. Dimensions below are fractions of cowl radius.
@@ -107,6 +111,7 @@ func build(jet,where:Vector3):
     lathe(hub,[[.115,.185],[.045,.186],[-.023,.181],[-.073,.173],[-.145,.148],
         [-.236,.110],[-.293,.077],[-.328,.052],[-.345,.03],[-.35,.001]],.02)
     fan_mat.shader=preload("res://rotor.gdshader")
+    fan_mat.set_shader_parameter("blades",float(blades))
     rotor=hub.finish(self,true,false,fan_mat)
     rotor.position.z=-1.022
     low_speed=f.finish(rotor,true,false,fan_mat)
@@ -127,14 +132,34 @@ func illuminate(day:float,zenith:Color,horizon:Color,dir:Vector3,sun:Color):
 
 func update(shafts,i:int,dt:float):
     var rps:float=shafts.rpm(i)/60.
-    # Repeated blades run past a pixel much sooner than the spinner marking.
-    var shutter:=clampf(dt,.0167,.05)
-    blur=smoothstep(.12,.78,rps*blades*shutter)
+    # Keep the shaft and spinner on the engine clock. Filter only the high-
+    # frequency illumination that otherwise strobes at repeated blade angles.
+    if dt>0.0001:
+        shutter=lerpf(shutter,clampf(dt,1./120.,1./20.),1.-exp(-dt*8.))
     var spin:float=shafts.phase[i]
-    low_speed.visible=blur<.994
+    var pitch_step:float=rps*blades*shutter
+    var speed:float=shafts.n1[i]
+    var limit:float=minf(14.,.405/shutter)
+    var beat:float=rps*blades
+    # Limit residual blade streaks below half a cycle per displayed frame.
+    # Blade-passing detail yields to a broader moving reflection toward idle.
+    var streak:float=limit*(1.-exp(-beat/limit))
+    var highlight:float=lerpf(streak/blades,1.72,smoothstep(.097,.88,speed))
+    if speed<.001 or last_phase<0.:
+        glide=spin
+    elif dt>0. and not is_equal_approx(spin,last_phase):
+        glide=fposmod(glide+TAU*highlight*dt,TAU)
+    last_phase=spin
+    # Mesh and analytic disc converge to the same shading before the switch.
+    blur=smoothstep(.20,.83,pitch_step)
+    low_speed.visible=blur<.999
     high_speed.visible=not low_speed.visible
     rotor.rotation.z=spin
+    rpm_blend=smoothstep(.25,.54,rps*shutter)
     fan_mat.set_shader_parameter("blur",blur)
     fan_mat.set_shader_parameter("angle",spin)
-    fan_mat.set_shader_parameter("exposure",clampf(rps*shutter,0.,1.))
+    fan_mat.set_shader_parameter("glide",glide)
+    fan_mat.set_shader_parameter("speed",speed)
+    fan_mat.set_shader_parameter("exposure",minf(rps*shutter*.88,1.))
+    fan_mat.set_shader_parameter("paint_average",rpm_blend)
     sleeve.position.z=shafts.reverser*.305
