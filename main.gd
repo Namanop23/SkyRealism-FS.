@@ -37,6 +37,7 @@ var intake_angle:=.31
 var orbit:=Vector2(-2.24,.22)
 var flyby_set:=false
 var map_visible:=false
+var atlas_open:=false
 var tilt:=false
 var trim:=Vector3.ZERO
 var help:=true
@@ -113,6 +114,8 @@ func make_jet():
     world.hero=plane
 
 func open_desk():
+    atlas_open=false
+    map_visible=false
     in_flight=false
     radio.silence()
     panel.release_all()
@@ -173,6 +176,9 @@ func start(test_engines:=false):
     print("SkyRealism flight started")
 
 func switch_page(page:String):
+    if atlas_open:
+        atlas_open=false
+        map_visible=false
     panel.release_all()
     panel.focus_display=-1
     screen=page
@@ -188,7 +194,8 @@ func _notification(what):
     if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
         if in_flight and screen!="failed": switch_page("pause")
     if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(panel):
-        if screen=="desk": get_tree().quit()
+        if atlas_open: act("map")
+        elif screen=="desk": get_tree().quit()
         elif screen=="failed": open_desk()
         elif screen=="pause": switch_page("")
         elif screen in ["credits","help"]: switch_page("pause" if in_flight else "desk")
@@ -196,7 +203,7 @@ func _notification(what):
 
 func _physics_process(dt):
     if not in_flight or halted(): return
-    if not s.runup and tilt and not panel.stick_active() and not s.trip.locked() and not s.trip.assisted:
+    if not atlas_open and not s.runup and tilt and not panel.stick_active() and not s.trip.locked() and not s.trip.assisted:
         var acc:=Input.get_accelerometer()
         var cmd:=Vector2(acc.x-trim.x,trim.z-acc.z)*.25
         if cmd.length()<.108: cmd=Vector2.ZERO
@@ -424,7 +431,21 @@ func act(key:String):
             trim=Input.get_accelerometer()
             tilt=not tilt
         "guides": help=not help
-        "map": map_visible=not map_visible
+        "map":
+            panel.release_all()
+            atlas_open=not atlas_open
+            map_visible=atlas_open
+            if atlas_open: panel.atlas.enter(s)
+            panel.queue_redraw()
+        "mini_close": map_visible=false
+        "atlas_mini":
+            panel.release_all()
+            atlas_open=false
+            map_visible=true
+            panel.queue_redraw()
+        "atlas_planet","atlas_route","atlas_center","atlas_light","atlas_in","atlas_out":
+            panel.atlas.act(key)
+            panel.queue_redraw()
         "engine":
             if not s.running and not s.trip.battery:
                 s.tell("Turn on battery power")

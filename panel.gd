@@ -14,6 +14,7 @@ const GREY=Color("24394b")
 const SHADE=Color("071525db")
 var root
 var focus_display:=-1
+var atlas=preload("res://atlas.gd").new()
 var s
 var w:=1280.
 var h:=720.
@@ -32,6 +33,7 @@ var gradient:=GradientTexture1D.new()
 var lower:=GradientTexture2D.new()
 
 func _ready():
+    add_child(atlas)
     font=ThemeDB.fallback_font
     mouse_filter=Control.MOUSE_FILTER_IGNORE
     var shade:=Gradient.new()
@@ -102,6 +104,10 @@ func _draw():
     mid=w*.5
     pad=clampf(w*.034,38.,86.)
     buttons.clear()
+    atlas.visible=root.atlas_open and root.in_flight and root.screen==""
+    if atlas.visible:
+        atlas.paint(self)
+        return
     if not root.in_flight: desk()
     else:
         precipitation()
@@ -141,7 +147,7 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("A P R O N     /     0.10",x+239,55+y,14,AQUA,182,0,true)
+    label("A T L A S     /     0.11",x+239,55+y,14,AQUA,182,0,true)
     var gate:bool=root.mode==3
     label(("E W R     /     "+Trip.CODES[root.route]) if gate else "M E R I D I A N    B A Y",x,133+y,17,LIME,399,0,true)
     var right:=w-pad-313.
@@ -352,7 +358,9 @@ func hud():
             centre("%02d:%02d left   •   %s"%[left/60,left%60,"1×" if s.trip.realtime else "Quick"],w-pad-bw*.5,191,16,AQUA,bw)
             centre("%d bags   /   %d kg fuel"%[s.trip.bags,roundi(s.trip.fuel)],w-pad-bw*.5,221,15,WHITE,bw)
             if s.trip.realtime: button("finish_service","Finish service",w-pad-bw,248,bw,44,false,16)
-    if root.map_visible: moving_map()
+    if root.map_visible:
+        moving_map()
+        button("mini_close","×",pad+172,h-554,39,37,false,22)
     if s.camera==8:
         if root.help:
             box(pad,h-63,268,45,SHADE,10)
@@ -519,6 +527,7 @@ func stick_active():
 
 func release_all():
     focus_display=-1
+    atlas.held.clear()
     held.clear()
     startpos.clear()
     if root and root.s:
@@ -535,6 +544,10 @@ func press(id:int,p:Vector2):
             if k in ["power","stick","left","right"]: drag(id,p)
             queue_redraw()
             return
+    if root.atlas_open:
+        held[id]="pan_world"
+        atlas.held[id]=p
+        return
     if focus_display>=0: return
     if root.in_flight and root.screen=="" and root.s.camera in [1,8] and root.deck and focus_display<0:
         var page:int=root.deck.screen_at(p)
@@ -563,6 +576,10 @@ func drag(id:int,p:Vector2):
     if not held.has(id): return
     var sim=root.s
     var key:String=held[id]
+    if key=="pan_world":
+        atlas.drag(id,p)
+        queue_redraw()
+        return
     if key.begins_with("deck/"):
         var action=key.substr(5).trim_suffix("*")
         var dy:float=startpos[id].y-p.y
@@ -604,6 +621,7 @@ func release(id:int,p:Vector2):
     if not held.has(id): return
     var key:String=held[id]
     held.erase(id)
+    atlas.held.erase(id)
     startpos.erase(id)
     if key in ["collapse","collapsebody"]:
         focus_display=-1
@@ -634,6 +652,8 @@ func _input(event):
         if event.pressed: press(event.index,event.position)
         else: release(event.index,event.position)
     elif event is InputEventScreenDrag: drag(event.index,event.position)
+    elif root.atlas_open and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+        root.act("atlas_in" if event.button_index==MOUSE_BUTTON_WHEEL_UP else "atlas_out")
     elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
         if event.pressed: press(-1,event.position)
         else: release(-1,event.position)
