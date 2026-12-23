@@ -19,11 +19,11 @@ void vertex(){
 }
 void fragment(){
     vec3 ray=p-CAMERA_POSITION_WORLD;
-    vec2 uv=vec2(p.x,p.z-shift)*.000053+vec2(travel*.47,.0165);
+    vec2 uv=vec2(p.x,p.z-shift)*.000032+vec2(travel*.29,.0175);
     float d=density(uv);
     vec2 parallax=normalize(ray).xz*(d-.54)*.069;
     d=.75*density(uv-parallax)+.25*d;
-    float base=.626-.301*coverage;
+    float base=.655-.317*coverage;
     float height=smoothstep(base,base+.087,d);
     float s=density(uv-parallax+sun_direction.xz*.009);
     float lit=clamp(.48+4.33*(d-s)+.283*height,.0,1.);

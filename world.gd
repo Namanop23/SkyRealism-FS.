@@ -51,7 +51,9 @@ func setup():
     land_noise.fractal_octaves=4
     land_noise.fractal_gain=.395
     var noise:=FastNoiseLite.new()
-    noise.frequency=.012
+    noise.frequency=.0092
+    noise_texture.width=768
+    noise_texture.height=768
     noise.fractal_octaves=5
     noise.seed=54
     noise_texture.noise=noise
@@ -86,10 +88,11 @@ func setup():
     world.environment=env
     add_child(world)
     sun.shadow_enabled=true
+    sun.shadow_blur=1.38
     sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     sun.directional_shadow_max_distance=236.
-    sun.shadow_bias=.047
-    sun.shadow_normal_bias=1.6
+    sun.shadow_bias=.033
+    sun.shadow_normal_bias=.95
     add_child(sun)
     add_child(plane_light)
     plane_light.light_color=Color("ffe7c9")
@@ -157,9 +160,9 @@ func elevation(x:float,z:float)->float:
     var delta:=sin(x*.000855)*cos(z*.00051)
     var harbor:=smoothstep(3300.,5200.,z+absf(x)*.13)
     var scale:=smoothstep(1800.,6400.,absf(x)+maxf(0.,-z-1600.)*1.03)
-    var ridge:=maxf(0.,(h+.44+delta*.22)*849.*scale)
+    var ridge:=maxf(0.,(h+.44+delta*.28)*163.*scale)
     ridge*=smoothstep(0.,1960.,maxf(absf(x)-2610.,-z-3220.))
-    var edge:=rim*(h*365.-331.-harbor*745.)
+    var edge:=rim*(h*113.-47.-harbor*240.)
     if absf(x)<1230 and z>-3530: return maxf(-140.,-7.-(z-2600.)*.18) if z>2600 else -.56
     return maxf(-190.,ridge*(1.-harbor)+edge-1.)
 
@@ -216,7 +219,8 @@ func airport():
     sheet(ground,0,0,79,3308,.007,Color("535960"))
     sheet(ground,-151,0,32,3080,.012,Color("777b7f"))
     sheet(ground,-355,0,338,2320,.015,Color("8a8e8c"))
-    sheet(marks,-151,0,.38,3020,.067,TAXI)
+    sheet(ground,-182,0,47,3050,.011,Color("737d80"))
+    sheet(marks,-151,0,.38,2910,.067,TAXI)
     for t in range(-1490,1491,298):
         sheet(ground,-101,t,156,31,.025,Color("717678"))
         sheet(marks,-92,t,119,.48,.078,TAXI)
@@ -266,25 +270,15 @@ func airport():
     marks.finish(self,true,false)
     terminal(islands)
     apron_details(islands)
+    preload("res://concourse.gd").build(self)
     islands.finish(self)
 
 func apron_details(g):
     var markings:=Geo.new()
     for j in range(-8,9):
         var z:=j*91.
-        # Gate guidance lines and equipment safety boundaries.
-        sheet(markings,-300,z,65.,.32,.084,TAXI)
-        sheet(markings,-267,z, .42,13.,.084,PAINT)
-        for side in [-1,1]:
-            sheet(markings,-305,z+side*33.,69.,.26,.084,PAINT)
-        # Ground service equipment beside the terminal, away from taxi lanes.
-        g.box(Vector3(-365,1.1,z-28),Vector3(5.8,2.2,2.6),Color("e8e8df"))
-        g.box(Vector3(-362.8,1.55,z-28),Vector3(1.5,1.1,2.5),GLASS)
-        for n in 3:
-            var x:float=-357.+n*3.4
-            g.box(Vector3(x,.65,z-28),Vector3(2.9,1.3,2.1),Color("b9c3c9"))
-            for side in [-1,1]:
-                g.box(Vector3(x,.28,z-28+side*1.05),Vector3(1.8,.55,.22),Color("30343a"))
+        # Place a yellow secondary lead-in line on the service apron.
+        sheet(markings,-211,z+6.,26.,.21,.06,TAXI)
         # Roof ventilation and mechanical equipment.
         for n in 3:
             g.box(Vector3(-429.+n*13.,22.1,z-19),Vector3(7.,2.2,5.),Color("8d999f"))
@@ -320,16 +314,20 @@ func terminal(g):
             trim.box(Vector3(-372.86,10,z-45.+i*4.5),Vector3(.38,20,.21),HANGAR)
         glow.box(Vector3(-351.8,19.3,z),Vector3(.23,.22,88.),Color("fff0c0"))
         glow.box(Vector3(-372.4,9.13,z),Vector3(.19,.15,89.9),Color("fbd095"))
-        g.box(Vector3(-380,10,z+38),Vector3(58,20,5),HANGAR)
+        g.box(Vector3(-392,10,z+38),Vector3(44,20,4.5),HANGAR)
+        for n in 8:
+            trim.box(Vector3(-369.8,1.+2.4*n,z+38),Vector3(.37,.12,4.6),GLASS)
+        for side in [-1.,1.]:
+            g.box(Vector3(-364,.6,z+side*39.4),Vector3(13,1.2,1.36),Color("717d86"))
         if j!=0:
             g.box(Vector3(-358,5.5,z+12),Vector3(38,3.6,5),HANGAR)
             g.box(Vector3(-341,4.8,z+12),Vector3(7,7,6),GLASS)
             windows.box(Vector3(-357,5.6,z+12),Vector3(32,2.1,5.1),GLASS)
+            g.box(Vector3(-341,1.9,z+12),Vector3(2.8,3.8,2.6),Color("58656f"))
             for rib in 11:
                 trim.box(Vector3(-373+rib*3.,5.6,z+12),Vector3(.19,3.6,5.2),HANGAR)
         g.box(Vector3(-387,26,z),Vector3(12,10,26),GLASS)
-        for n in 3:
-            g.box(Vector3(-280,1.1,z+29+n*4),Vector3(6,2.2,2.5),Color("edc05b"))
+
         if j%4!=0:
             var jet:=Jet.new()
             add_child(jet)
@@ -504,18 +502,18 @@ func lighting(s):
     if s.weather==3:
         var f:=fposmod(clock,12.8)
         flash=maxf(0.,.84-absf(f-1.74)*10.)+maxf(0.,.44-absf(f-1.98)*6.)
-    var horizon:=Color("14213c").lerp(Color("c1ddf4"),day).lerp(Color("ffc188"),dusk*.948)
+    var horizon:=Color("14213c").lerp(Color("c6d8e7"),day).lerp(Color("ffc188"),dusk*.948)
     leaves.set_shader_parameter("day",day)
     leaves.set_shader_parameter("snow",float(s.weather==5))
     leaves.set_shader_parameter("sun_dir",dir)
-    var zenith:=Color("030a1b").lerp(Color("184c82"),day).lerp(Color("263968"),dusk)
+    var zenith:=Color("030a1b").lerp(Color("0c416e"),day).lerp(Color("263968"),dusk)
     zenith=zenith.lerp(Color("344b5e"),storm*day)
     horizon=horizon.lerp(Color("7690a3"),storm*day)
     var shine:=Color("fff0cf").lerp(Color("ff9757"),dusk).darkened(clampf(1.-day+.66*storm,0,1))
     for pair in [["zenith",zenith],["horizon",horizon],["sun_color",shine],["sun_direction",dir],["coverage",cover],["daylight",day],["dusk",dusk],["storm",storm],["travel",clock*.00104],["flash",flash]]:
         sky_mat.set_shader_parameter(pair[0],pair[1])
     sky_mat.set_shader_parameter("observer",s.pos-Vector3.BACK*s.trip.shift)
-    var cloud_alt:float=1280.-storm*439.+(340.+360.*cover)*.5
+    var cloud_alt:float=1280.-storm*439.+(486.+383.*cover)*.5
     layer.visible=s.pos.y>cloud_alt+6.
     if layer.visible:
         layer.position=Vector3(s.pos.x,cloud_alt,s.pos.z)
@@ -553,13 +551,13 @@ func lighting(s):
         grass.set_shader_parameter("snow",float(s.weather==5))
         relief.set_shader_parameter("snow",float(s.weather==5))
         last_weather=s.weather
-    env.ambient_light_color=Color("6989bf").lerp(Color("afbfd9"),day)
-    env.ambient_light_energy=.214+.292*day+flash
+    env.ambient_light_color=Color("6989bf").lerp(Color("a9bdd4"),day)
+    env.ambient_light_energy=.153+.314*day+flash
     light_shader.set_shader_parameter("night",1.-day)
     env.fog_light_color=horizon
     env.fog_light_energy=.42+.37*day
     env.fog_density=[.000098,.000121,.000241,.000328,.000975,.000407][s.weather]*(1.-.67*smoothstep(1150.,6700.,s.pos.y))
     sun.look_at(-dir if y>0 else dir,Vector3.UP)
     sun.light_color=Color("b8d3ff") if y<0 else Color("fff4dc").lerp(Color("ffb272"),dusk)
-    sun.light_energy=(.106+.83*day)*(1.-storm*.87)+flash*2.08
+    sun.light_energy=(.112+.716*day)*(1.-storm*.84)+flash*2.08
 

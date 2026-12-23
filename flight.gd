@@ -79,7 +79,7 @@ var last_call:=1e6
 func configure(k:int,mode:int,w:int,clock:float,wh:float):
     var data:Array=Fleet.FLEET[k]
     kind=k
-    height=wh+.13
+    height=wh+.055
     mass=data[5]
     area=data[6]
     thrust=data[7]*1000.

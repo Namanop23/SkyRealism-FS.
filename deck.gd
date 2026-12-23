@@ -417,6 +417,7 @@ func head(console:bool)->Basis:
     var look:=Basis(Vector3.UP,-seat.x)*Basis(Vector3.RIGHT,seat.y) if not console else Basis(Vector3.RIGHT,-.495)
     basis=look.inverse()
     position=basis*Vector3(-CENTRE if console else 0.,0.,0.)
+    finish.set_shader_parameter("shell_from_view",transform.affine_inverse())
     return look
 
 func tick(s):
@@ -439,6 +440,11 @@ func tick(s):
     finish.set_shader_parameter("daylight",day)
     finish.set_shader_parameter("dusk",dusk)
     finish.set_shader_parameter("side",cos((s.hour-6.)*PI/12.+s.hdg))
+    var solar:float=(s.hour-6.)*PI/12.
+    var toward:=Vector3(.807*cos(solar),sin(solar),-.59*cos(solar)+.115*sin(solar)).normalized()
+    var basis_flight:=Basis.from_euler(Vector3(s.pitch,-s.hdg,-s.bank),EULER_ORDER_YXZ)*Basis(Vector3.RIGHT,-.145)
+    finish.set_shader_parameter("sunlight",basis_flight.inverse()*toward)
+    finish.set_shader_parameter("cloud",float([.03,.23,.72,.91,.88,.79][s.weather]))
     finish.set_shader_parameter("power",float(on))
     finish.set_shader_parameter("flood",float(on and s.lights)*.46)
     glass.set_shader_parameter("daylight",day)

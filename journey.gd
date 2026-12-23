@@ -150,7 +150,11 @@ func title(s)->String:
     match phase:
         COLD: return "Battery on"
         POWER: return "Start APU"
-        BOARDING: return ("Loading" if freight else "Boarding")+"   %d%%"%floori(100.*minf(.9999,elapsed/onload_seconds))
+        BOARDING:
+            if realtime and elapsed<service_wait:
+                return ("Connecting  " if not freight else "Crew setup  ")+"%d s"%ceili(service_wait-elapsed)
+            if realtime and elapsed>onload_seconds-26.: return "Securing doors"
+            return ("Loading" if freight else "Boarding")+"   %d%%"%floori(100.*minf(.9999,elapsed/onload_seconds))
         READY: return "Push back"
         PUSH: return "Pushback"
         RELEASE: return "Start engines" if not s.running else "Taxi to runway"

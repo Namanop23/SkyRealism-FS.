@@ -226,6 +226,9 @@ func finish_light(zenith:Color,horizon:Color,dir:Vector3,sun:Color,day:float,wet
     lacquer.set_shader_parameter("day",day)
     lacquer.set_shader_parameter("night",1.-day)
     lacquer.set_shader_parameter("wet",float(wet))
+    if door:
+        for param in ["sky_top","sky_rim","sun_dir","sun_tint","day","night","wet"]:
+            door.material_override.set_shader_parameter(param,lacquer.get_shader_parameter(param))
 
 
 func build(k:int,paint:int,detail:=true):
@@ -252,6 +255,9 @@ func build(k:int,paint:int,detail:=true):
     lacquer.set_shader_parameter("accent",colors[2])
     lacquer.set_shader_parameter("flag_color",colors[1])
     lacquer.set_shader_parameter("scheme",PAINT.keys().find(scheme))
+    if door:
+        door.material_override=lacquer.duplicate()
+        door.material_override.set_shader_parameter("local_origin",door_home)
     airframe=body.finish(self,true,true,lacquer)
     body=null
     if fine:
@@ -643,7 +649,7 @@ func undercarriage():
         var xx:=0. if i==0 else (r*(1.83 if i<3 else .758)*s)
         var zz:=body_length*(-.354 if i==0 else (.065 if i<3 else .129))
         var h:=.378 if i==0 else (.512 if kind<2 else .65)
-        var pos:=Vector3(xx,-wheel_height+h,zz)
+        var pos:=Vector3(xx,-wheel_height+h-.017,zz)
         trunks.beam(Vector3(xx,-r*.37,zz),pos,.20,.20,STEEL)
         trunks.beam(Vector3(xx*.61,-r*.496,zz+.83),pos+Vector3.UP*.25,.126,.126,STEEL)
         var count:=1 if i==0 or kind<2 else (3 if kind==4 or i>2 else 2)

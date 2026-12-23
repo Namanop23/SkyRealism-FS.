@@ -15,6 +15,9 @@ var lift:=Node3D.new()
 var cases:=[]
 var vans:=[]
 var marker:=Label3D.new()
+var bowser:=Node3D.new()
+var hose:=Node3D.new()
+var support:=Node3D.new()
 
 func vehicle(parent:Node3D,truck:bool,tow:bool):
     var g:=Geo.new()
@@ -38,12 +41,56 @@ func vehicle(parent:Node3D,truck:bool,tow:bool):
                 g.quad(p+d+.45*b,p+d+.45*a,p+d,p+d,STEEL,Vector3.BACK*side)
         g.box(Vector3(L*.5,.81,.88*side),Vector3(.11,.18,.37),Color("fff3ae"))
         g.box(cab+Vector3(.69,.27,side*1.07),Vector3(.09,.63,.083),PEARL)
+    # Rubber bumpers, door seams, fenders and tread plates.
+    g.box(Vector3(L*.5+.012,.406,0),Vector3(.14,.22,2.36),CHAR)
+    g.box(cab+Vector3(.85,-.228,.0),Vector3(.08,.218,1.02),CHAR)
+    for j in 4: g.box(cab+Vector3(.90,-.3+j*.047,.0),Vector3(.025,.021,1.),STEEL)
+    for side in [-1.,1.]:
+        g.box(cab+Vector3(0,-.094,1.066*side),Vector3(1.61,.116,.095),TEAL)
+        for j in [-.73,-.51,.34,.743]:
+            g.box(cab+Vector3(j,.32,1.073*side),Vector3(.058,.585,.054),PEARL)
+        g.box(cab+Vector3(-.37,-.197,1.086*side),Vector3(.174,.041,.064),CHAR)
+        g.box(cab+Vector3(.55,.385,1.154*side),Vector3(.043,.27,.197),CHAR)
+        g.box(Vector3(-L*.5,.67,.91*side),Vector3(.085,.18,.29),Color("cf2f20"))
+        g.box(Vector3(-.6,.607,side*1.138),Vector3(1.059,.21,.064),STEEL)
     if tow:
         g.beam(Vector3(-1.6,.39,0),Vector3(-4.5,.39,0),.158,.158,STEEL)
     g.finish(parent)
 
+func fuel_truck():
+    vehicle(bowser,true,false)
+    var tank:=Geo.new()
+    # A horizontal oval tanker body, bands, top rail and equipment locker.
+    for j in 32:
+        var u:=Vector3(0.,cos(TAU*j/32.)*.902,sin(TAU*j/32.)*1.063)
+        var v:=Vector3(0.,cos(TAU*(j+1)/32.)*.902,sin(TAU*(j+1)/32.)*1.063)
+        var a:=Vector3(-3.11,1.82,0)
+        var b:=Vector3(1.39,1.82,0)
+        tank.quad(a+u,b+u,b+v,a+v,TEAL if j in [6,7,8,22,23,24] else PEARL,(u+v).normalized())
+        tank.quad(a+v,a+u,a,a,PEARL,Vector3.LEFT)
+        tank.quad(b+u,b+v,b,b,PEARL,Vector3.RIGHT)
+        for n in 4:
+            var p:=a+Vector3.RIGHT*(.229+1.309*n)
+            var q:=p+Vector3.RIGHT*.048
+            tank.quad(p+u*1.01,q+u*1.01,q+v*1.01,p+v*1.01,STEEL,(u+v).normalized())
+    tank.box(Vector3(-.85,2.745,0),Vector3(4.32,.085,.565),STEEL)
+    for n in 6:
+        tank.box(Vector3(-3.16,1.13+n*.268,0),Vector3(.116,.038,.566),STEEL)
+        tank.box(Vector3(-2.91+n*.769,2.946,0),Vector3(.047,.429,.046),STEEL)
+    tank.box(Vector3(-.85,3.159,0),Vector3(4.23,.036,.054),STEEL)
+    tank.finish(bowser)
+    var cable:=Geo.new()
+    for i in 16:
+        var a:=i/16.
+        var b:=(i+1.)/16.
+        var low:=Vector3(a,a-.37*sin(PI*a),.06*sin(PI*a))
+        var high:=Vector3(b,b-.37*sin(PI*b),.06*sin(PI*b))
+        cable.beam(low,high,.036,.032,CHAR)
+    cable.finish(hose)
+
 func _ready():
-    for obj in [link,dock,tug,loader,catering]: add_child(obj)
+    for obj in [link,dock,tug,loader,catering,bowser,hose,support]: add_child(obj)
+    fuel_truck()
     var g:=Geo.new()
     g.box(Vector3(.5,0,0),Vector3(1.,2.99,3.25),Color("39566a"))
     for side in [-1.,1.]:
@@ -51,16 +98,43 @@ func _ready():
         g.box(Vector3(.5,-.57,side*1.631),Vector3(1.,.24,.06),TEAL)
     for n in 15:
         g.box(Vector3(n/14.,0,0),Vector3(.004,2.84,3.35),PEARL)
+    for side in [-1.,1.]:
+        for j in 14:
+            var from:=Vector3(j/14.,-1.26 if j%2==0 else 1.26,1.684*side)
+            var to:=Vector3((j+1)/14.,-from.y,from.z)
+            g.beam(from,to,.062,.002,STEEL)
+        for h in [-1.31,1.305,-.49,.93]:
+            g.box(Vector3(.5,h,side*1.679),Vector3(1.,.05,.07),PEARL)
+        g.box(Vector3(.5,1.67,side*1.57),Vector3(1.,.052,.055),STEEL)
+        g.box(Vector3(.5,-1.625,side*1.29),Vector3(.99,.17,.22),CHAR)
     g.finish(link)
     g=Geo.new()
     g.box(Vector3(0,0,0),Vector3(3.56,3.4,3.3),PEARL)
     g.box(Vector3(0,0,-1.72),Vector3(3.1,3.,1.2),CHAR)
     g.box(Vector3(0,-1.48,-1.83),Vector3(2.85,.22,1.35),STEEL)
     for x in [-1.2,1.2]:
-        g.box(Vector3(x,-2.22,0),Vector3(.41,2.47,.43),STEEL)
-        g.box(Vector3(x,-3.22,0),Vector3(.74,.76,1.18),CHAR)
+        g.box(Vector3(x,-1.51,0),Vector3(.47,.34,.52),STEEL)
         g.box(Vector3(x,.31,.05),Vector3(1.22,1.22,3.37),Color("233949"))
+    for i in 8:
+        g.box(Vector3(0.,0.,-1.51-.114*i),Vector3(3.17+.064*(i%2),3.02+.065*(i%2),.081),Color("30363d") if i%2 else Color("4b5157"))
+    for side in [-1.,1.]:
+        g.box(Vector3(1.786*side,.16,0.),Vector3(.055,1.22,2.83),Color("2a414e"))
+        for i in 5: g.box(Vector3(1.823*side,.16,-1.4+i*.7),Vector3(.092,1.29,.069),PEARL)
+    g.box(Vector3(.0,1.877,.22),Vector3(1.78,.36,1.28),STEEL)
+    for j in 6: g.box(Vector3(-.715+j*.286,2.064,.22),Vector3(.091,.045,1.18),CHAR)
     g.finish(dock)
+    var base:=Geo.new()
+    for side in [-1.,1.]:
+        base.box(Vector3(side*1.14,.52,0),Vector3(.38,.887,.448),STEEL)
+        base.box(Vector3(side*1.14,.193,0),Vector3(.55,.26,.641),CHAR)
+        for dz in [-.347,.347]:
+            base.oval(Vector3(side*1.14,.093,dz),Vector3(.337,.091,.375),CHAR,14,6)
+    base.finish(support)
+    var signs:=Geo.new()
+    signs.box(Vector3(-371.9,13.08,0),Vector3(1.37,4.7,16.55),CHAR)
+    signs.box(Vector3(-371.13,11.,0),Vector3(.24,.26,16.48),GOLD)
+    signs.box(Vector3(-371.087,13.08,-8.02),Vector3(.211,4.32,.306),GOLD)
+    signs.finish(self)
     vehicle(tug,false,true)
     vehicle(catering,true,false)
     catering.add_child(lift)
@@ -95,10 +169,11 @@ func _ready():
         vehicle(van,n%2==0,false)
         vans.append(van)
     marker.font_size=80
-    marker.pixel_size=.047
-    marker.outline_size=8
+    marker.pixel_size=.030
+    marker.outline_size=1
+    marker.modulate=Color("ffdc74")
     marker.rotation.y=PI*.5
-    marker.position=Vector3(-350.73,17.5,0)
+    marker.position=Vector3(-370.91,13.2,0)
     add_child(marker)
 
 func tick(s,plane,clock:float):
@@ -112,11 +187,24 @@ func tick(s,plane,clock:float):
     var anchor:=Vector3(-373.,h,12.)
     var reach:=Vector3(-353.,h,10.).lerp(end,smoothstep(0.,1.,trip.bridge))
     dock.position=reach
+    support.position=Vector3(reach.x,0.,reach.z)
+    support.scale.y=h-1.28
+    var s1:float=trip.elapsed
+    var target:=Vector3(-333.+plane.body_length*.436,0.,-plane.span*.341)
+    var distance_fraction:=smoothstep(.1,trip.service_wait,s1)*(1.-smoothstep(trip.service_wait+trip.fill_duration-2.,trip.service_wait+trip.fill_duration+10.,s1))
+    bowser.visible=active and trip.refuel_active
+    hose.visible=bowser.visible and distance_fraction>.975
+    if bowser.visible:
+        bowser.rotation.y=PI
+        bowser.position=target+Vector3(2.,0.,-1.)*(1.-distance_fraction)*8.
+        hose.position=target+Vector3(1.,1.1,.98)
+        hose.scale=Vector3(maxf(1.,plane.body_length*.034),maxf(1.,plane.wheel_height-plane.r*.32-1.1),1.)
+    
     link.position=anchor
     link.rotation.y=-atan2(reach.z-anchor.z,reach.x-anchor.x)
     link.scale.x=anchor.distance_to(reach)
     marker.text=("EWR" if trip.shift==0. else Trip.CODES[trip.route])+"   /   A09" if active else "MERIDIAN    /    09"
-    var service:bool=active and (docked or phase==Trip.PUSH) and not (phase==Trip.PUSH and trip.elapsed>5.)
+    var service:bool=active and ((docked and phase!=Trip.DONE) or phase==Trip.PUSH) and not (phase==Trip.PUSH and trip.elapsed>5.)
     loader.visible=service
     catering.visible=service
     if service:
@@ -129,9 +217,9 @@ func tick(s,plane,clock:float):
         catering.rotation.y=PI*.5
         lift.position.y=lerpf(2.12,maxf(2.12,h),move_in)
         for i in 4:
-            cases[i].visible=phase in [Trip.BOARDING,Trip.EXIT] and s.door_open>.73
-            var f:=fposmod(clock*.25+i*.25,1.)
-            if phase==Trip.EXIT: f=1.-f
+            cases[i].visible=phase in [Trip.BOARDING,Trip.EXIT] and s.door_open>.73 and trip.bag_progress>.0 and trip.bag_progress<1.
+            var f:=fposmod((trip.bag_progress*trip.bag_count*.25 if trip.realtime else clock*.25)+i*.25,1.)
+            if phase==Trip.EXIT and not trip.realtime: f=1.-f
             cases[i].position=Vector3(-5.+6.92*f,1.14+f*1.92,0)
     tug.visible=active and phase in [Trip.READY,Trip.PUSH,Trip.RELEASE]
     if tug.visible:

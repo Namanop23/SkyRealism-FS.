@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 varying vec3 pos;
 varying vec3 wn;
 varying vec3 axis;
+uniform vec3 local_origin=vec3(0.);
 uniform int scheme=0;
 uniform float fin_h=8.;
 uniform vec4 accent:source_color;
@@ -17,7 +18,7 @@ uniform vec3 sky_rim : source_color = vec3(.94,.85,.70);
 uniform vec3 sun_dir=vec3(.2,.6,.4);
 uniform vec3 sun_tint:source_color=vec3(1.,.95,.83);
 void vertex(){
-    pos=VERTEX;
+    pos=VERTEX+local_origin;
     wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
     axis=NORMAL;
 }
@@ -97,7 +98,7 @@ void fragment(){
     }
     if(glazing) paint=vec3(.045,.091,.132);
     bool dark=glazing;
-    float metallic=dark?.35:.09;
+    float metallic=dark?.35:.075;
     bool wing=abs(pos.x)>radius*1.13 && abs(axis.y)>.72;
     float lines=0.;
     if(wing){

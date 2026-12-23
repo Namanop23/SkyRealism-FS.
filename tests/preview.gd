@@ -102,7 +102,9 @@ func tour():
     scene.hour=1
     scene.weather=1
     scene.open_desk()
+    scene.real_time=true
     await capture("departure")
+    scene.real_time=false
     scene.start()
     scene.act("hud")
     scene.act("view1")

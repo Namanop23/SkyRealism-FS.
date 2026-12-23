@@ -123,7 +123,7 @@ func open_desk():
     if cabin: cabin.visible=false
     s=Flight.new()
     s.configure(airframe,2,weather,HOURS[hour],plane.wheel_height)
-    s.pos=Vector3(2480,1765,467)
+    s.pos=Vector3(2190,454,-2320)
     s.actions.clear()
     s.legs=0
     s.flap_amount=0
@@ -244,7 +244,7 @@ func position_camera(dt:float):
         plane.basis=b*Basis.from_euler(Vector3(.05,0,-.262+.044*sin(.216*t)))
         view.fov=29.3
         var angle:float=-2.265+.166*sin(t*.12)
-        var arm:=b*Vector3(sin(angle),.082+.068*sin(t*.147),cos(angle)).normalized()
+        var arm:=b*Vector3(sin(angle),.178+.052*sin(t*.147),cos(angle)).normalized()
         var right:=Vector3.UP.cross(arm).normalized()
         var extent:=maxf(span,length*.98)
         var focus:Vector3=s.pos-right*extent*.286+Vector3.UP*extent*.012
