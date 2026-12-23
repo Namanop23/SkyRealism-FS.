@@ -145,10 +145,12 @@ func desk():
     box(x,566+y,cw,70,LIME,13)
     label("Start flight",x+24,601+y,25,INK,260,0,true)
     arrow(Vector2(x+cw-34,601+y),1.,INK,1.21)
-    hit("help",x-5,650+y,196,57)
-    label("How to fly",x+2,675+y,18,WHITE,174,0,true)
-    hit("credits",x+224,650+y,cw-216,57)
-    label("Credits",x+227,675+y,18,MIST,cw-227,2)
+    hit("locations",x-5,650+y,146,57)
+    label("Locations",x+1,675+y,17,WHITE,138,0,true)
+    hit("help",x+148,650+y,130,57)
+    label("How to fly",x+152,675+y,15,MIST,124,0,true)
+    hit("credits",x+282,650+y,cw-273,57)
+    label("Credits",x+286,675+y,15,MIST,cw-285,2)
     button("sound","Sound off" if root.radio.muted else "Sound on",w-pad-130.,30+y,130,49)
     var posx:=w-pad-401.
     var stats:=[["SPAN","%.1f m"%root.plane.span],["LENGTH","%.1f m"%root.plane.body_length],["ENGINES","4" if root.airframe in [5,7] else "2"]]
@@ -158,7 +160,7 @@ func desk():
         posx+=140.
     var info:Dictionary=root.globe.route_info(root.airframe)
     hit("globe_route",w-pad-401.,664+y,420,38)
-    label("ROUTE   MBY  >  %s   •   %s NM   •   %s"%[info.code,nm_text(info.nm),time_text(info.minutes)],w-pad-401.,678+y,15,AQUA,420,2,true)
+    label("ROUTE   SMBY  >  %s   •   %s NM   •   %s"%[info.code,nm_text(info.nm),time_text(info.minutes)],w-pad-441.,678+y,14,WHITE,462,2,true)
 
 func nm_text(value:float)->String:
     var txt:=str(roundi(value))
@@ -264,10 +266,11 @@ func globe_map():
     box(p.x-105,p.y-117,210,232,Color("051420e9"),16,Color("82b8d866"))
     draw_texture_rect(root.globe.texture(),Rect2(p.x-99,p.y-111,198,198),false)
     hit("globe_drag",p.x-105,p.y-93,210,176)
-    button("globe","PLAN",p.x-99,p.y-111,62,26,false,12)
-    button("globe_route","ROUTE",p.x+35,p.y-111,64,26,false,12)
+    button("globe","PLAN",p.x-99,p.y-111,58,26,false,12)
+    button("globe_search","SEARCH",p.x-38,p.y-111,66,26,false,11)
+    button("globe_route","ROUTE",p.x+31,p.y-111,68,26,false,12)
     var info:Dictionary=root.globe.route_info(s.kind)
-    centre("MBY > %s   •   %s NM   •   %s"%[info.code,nm_text(info.nm),time_text(info.minutes)],p.x,p.y+101,11,WHITE,192,true)
+    centre("SMBY > %s   •   %s NM   •   %s"%[info.code,nm_text(info.nm),time_text(info.minutes)],p.x,p.y+101,11,WHITE,200,true)
 
 func moving_map():
     var p:=Vector2(pad+103,h-438)
@@ -533,17 +536,17 @@ func sheet(page:String):
     var x:=mid-384
     var y:=h*.5-273
     box(x,y,768,546,Color("0b1d2dfb"),23,Color("adcde238"))
-    var title:String={"pause":"Flight paused","failed":"Flight ended","conditions":"Weather & time","help":"How to fly","credits":"Credits"}[page]
+    var title:String={"pause":"Flight paused","failed":"Flight ended","conditions":"Weather & time","help":"How to fly","credits":"Credits","search":"Find airport by ICAO code","location":"Choose your starting location"}[page]
     label(title,x+32,y+51,33,WHITE,505,0,true)
     if page!="failed": button("back","Back" if page!="pause" else "Resume",x+587,y+24,149,53,true)
     line(Vector2(x+31,y+96),Vector2(x+736,y+96),GREY)
     if page=="pause":
         label(Jet.FLEET[s.kind][0]+"   /   "+root.plane.scheme,x+32,y+137,25,WHITE,680,0,true)
         label(Flight.STATES[s.status]+"      •      "+Flight.WEATHERS[s.weather]+"      •      "+clock_text()+"      •      %.1f NM flown"%(s.total_distance/1852.),x+32,y+177,18,MIST)
-        var opts:=[["sound","Sound",not root.radio.muted],["guides","Hints",root.help],["tilt","Tilt control",root.tilt],["help","How to fly",false],["credits","Credits",false],["conditions","Weather & time",false],["quality","Graphics: "+root.QUALITY_NAMES[root.quality],false]]
+        var opts:=[["sound","Sound",not root.radio.muted],["guides","Hints",root.help],["tilt","Tilt control",root.tilt],["help","How to fly",false],["credits","Credits",false],["conditions","Weather & time",false],["quality","Graphics: "+root.QUALITY_NAMES[root.quality],false],["locations","Start location",false]]
         for i in opts.size():
             button(opts[i][0],opts[i][1],x+31+(i%3)*238,y+222+floori(i/3.)*70,228,60,opts[i][2])
-        label("Tilt calibrates when you resume.",x+32,y+408,16,MIST,700)
+        label("Tilt calibrates when you resume.",x+31+476,y+394,14,MIST,228)
         button("menu","Flight deck",x+31,y+450,347,64)
         button("start","Restart flight",x+390,y+450,347,64)
     elif page=="failed":
@@ -568,14 +571,113 @@ func sheet(page:String):
             ["04   AUTOPILOT","Select AP and Hold targets. Move the stick to take manual control."],
             ["05   LANDING","Start on Final approach to watch auto land. Take over when ready."],
             ["06   GATE ARRIVAL","Brake to a stop after touchdown, then tap TAXI TO GATE to park."],
-            ["07   EXTRAS","ATC opens the radio. MAP switches between plan and 3D globe. SYS has systems."]]
+            ["07   EXTRAS","ATC opens the radio. MAP opens plan and globe; SEARCH finds airports by ICAO."]]
         for i in 7:
             label(lines[i][0],x+32,y+128+i*57,14,AQUA,666,0,true)
             label(lines[i][1],x+32,y+152+i*57,19,WHITE,700)
+    elif page=="search":
+        var fx:=x+32.
+        var fy:=y+118.
+        box(fx,fy,420,54,Color("10293cf4"),12,Color("abcde560"))
+        label(root.search_text if root.search_text!="" else "ICAO code",fx+16,fy+27,26,WHITE if root.search_text!="" else MIST,330,0,true)
+        if root.search_text.length()<4:
+            var cw2:float=0.
+            if root.search_text!="":
+                cw2=ThemeDB.fallback_font.get_string_size(root.search_text,0,-1,26).x
+            draw_line(Vector2(fx+18+cw2,fy+11),Vector2(fx+18+cw2,fy+43),LIME,2.)
+        button("icao_ok","FIND",fx,fy+60,196,42,true,17)
+        button("icao_clear","CLEAR",fx+202,fy+60,108,42,false,13)
+        button("icao_del","DEL",fx+316,fy+60,104,42,false,14)
+        label("Featured airports" if root.search_text=="" else "Matches",fx,fy+126,14,AQUA,420,0,true)
+        for i in mini(6,root.search_results.size()):
+            var a:Dictionary=root.search_results[i]
+            var ry:=fy+144+i*40
+            var k:="pick_"+str(i)
+            hit(k,fx,ry,420,38)
+            box(fx,ry,420,38,Color("16344bf0") if not held.values().has(k) else Color("234e6c"),8,Color("456f8c70"))
+            label(String(a.code),fx+10,ry+19,16,LIME,52,0,true)
+            label(String(a.name),fx+66,ry+19,14,WHITE,258,0,false)
+            label(String(a.city),fx+328,ry+19,13,MIST,84,2,false)
+        if root.search_results.is_empty():
+            label("No airport found",fx,fy+190,18,MIST,420,1)
+            label("Try KSFO, EGLL, OMDB or KJFK",fx,fy+220,15,AQUA,420,1)
+        label("Tap a result, or type more letters, then OK.",fx,fy+396,14,MIST,420,0,false)
+        var kx:=x+480.
+        var ky:=y+118.
+        for i in 25:
+            var letter:String=String.chr(65+i)
+            button("icao_"+letter,letter,kx+(i%5)*50,ky+floori(i/5.)*47,46,42,false,17)
+        var ly:=ky+5*47.
+        button("icao_Z","Z",kx,ly,46,42,false,17)
+        button("icao_del","DEL",kx+50,ly,62,42,false,13)
+        button("icao_clear","CLR",kx+116,ly,64,42,false,13)
+        button("icao_ok","OK",kx+183,ly,65,42,true,15)
+        label("Route starts at Meridian Bay (SMBY).",kx,ky+302,14,MIST,248,0,false)
+        label("Airport data: OurAirports. %d airports."%root.globe.airports.size(),kx,ky+340,13,AQUA,248,0,false)
+    elif page=="location":
+        var home:Dictionary=root.globe.airport_info("SMBY")
+        var mx:=x+32.
+        var my:=y+118.
+        box(mx,my,432,392,Color("0a2233"),14,Color("adcde240"))
+        poly([Vector2(mx+20,my+20),Vector2(mx+300,my+20),Vector2(mx+340,my+90),Vector2(mx+320,my+170),Vector2(mx+360,my+260),Vector2(mx+330,my+372),Vector2(mx+20,my+372)],Color("2d4d40"))
+        poly([Vector2(mx+260,my+112),Vector2(mx+420,my+112),Vector2(mx+420,my+250),Vector2(mx+310,my+230),Vector2(mx+270,my+170)],Color("0f3a54"))
+        for i in 42:
+            var hx:=mx+28+(i*53)%380
+            var hy2:=my+34+((i*97)%330)
+            draw_rect(Rect2(hx,hy2,16+(i%3)*6,9+(i%2)*5),Color(0.36,0.48,0.42,.35))
+        var cx:=mx+184.
+        draw_rect(Rect2(cx-66,my+48,9,300),Color("4a5560"))
+        for i in 7: draw_rect(Rect2(cx-62,my+58+i*44,62,6),Color("4a5560"))
+        draw_rect(Rect2(cx-146,my+186,82,116),Color("3f4c58"))
+        draw_rect(Rect2(cx-186,my+182,40,132),Color("9fb3c4"))
+        draw_rect(Rect2(cx-186,my+182,40,12),Color("d7e3ec"))
+        draw_rect(Rect2(cx-11,my+30,22,330),Color("3b4650"))
+        draw_rect(Rect2(cx-11,my+30,22,11),Color("dfe9ef"))
+        draw_rect(Rect2(cx-11,my+349,22,11),Color("dfe9ef"))
+        for i in 15: draw_rect(Rect2(cx-1.5,my+56+i*19,3,9),Color("e8eef2"))
+        for i in 17:
+            draw_circle(Vector2(cx-16,my+42+i*19),1.7,Color("ffe08a"))
+            draw_circle(Vector2(cx+16,my+42+i*19),1.7,Color("ffe08a"))
+        label("36",cx+22,my+48,13,WHITE,30,0,true)
+        label("18",cx+22,my+338,13,WHITE,30,0,true)
+        label("Terminal",cx-186,my+322,12,MIST,150,1,false)
+        var acol:=Color("9ff06b")
+        poly([Vector2(cx-26,my+6),Vector2(cx-26,my+30),Vector2(cx+26,my+30),Vector2(cx+26,my+6)],Color(acol.r,acol.g,acol.b,.22))
+        draw_line(Vector2(cx,my+10),Vector2(cx,my+30),acol,2.)
+        draw_circle(Vector2(cx-92,my+64),4,acol)
+        draw_circle(Vector2(mx+362,my+286),4,Color("cefc72"))
+        hit("loc_gate",cx-144,my+270,96,32)
+        box(cx-144,my+270,96,32,Color("16344bf0") if not held.values().has("loc_gate") else GREY,8,Color("abcde53c"))
+        label("GATE A01",cx-143,my+286,12,WHITE,94,1,true)
+        hit("loc_runway",cx+28,my+66,86,32)
+        box(cx+28,my+66,86,32,Color("16344bf0") if not held.values().has("loc_runway") else GREY,8,Color("abcde53c"))
+        label("RWY 36",cx+29,my+82,12,WHITE,84,1,true)
+        hit("loc_final",cx-144,my+48,78,32)
+        box(cx-144,my+48,78,32,Color("16344bf0") if not held.values().has("loc_final") else GREY,8,Color("abcde53c"))
+        label("FINAL",cx-143,my+64,12,WHITE,76,1,true)
+        hit("loc_cruise",mx+318,my+300,96,32)
+        box(mx+318,my+300,96,32,Color("16344bf0") if not held.values().has("loc_cruise") else GREY,8,Color("abcde53c"))
+        label("CRUISE",mx+319,my+316,12,WHITE,94,1,true)
+        var ix:=x+486.
+        label(String(home.get("name","Meridian Bay International")),ix,y+134,20,WHITE,250,0,true)
+        label("SMBY  •  Meridian Bay",ix,y+162,15,AQUA,250,0,true)
+        label("N 36.5000°   E 014.0000°",ix,y+189,14,MIST,250,0,false)
+        label("Elevation 10 ft / 3 m",ix,y+211,14,MIST,250,0,false)
+        label("Runway 36 / 18",ix,y+239,15,WHITE,250,0,true)
+        label("Heading 360° / 180°",ix,y+263,14,MIST,250,0,false)
+        label("Length 10,827 ft / 3,300 m",ix,y+285,14,MIST,250,0,false)
+        label("Width 223 ft / 68 m",ix,y+307,14,MIST,250,0,false)
+        var starts=[["loc_gate","Gate A01","Cold and dark"],["loc_runway","Runway 36","Ready for takeoff"],["loc_final","Final approach","Auto land practice"],["loc_cruise","Cruise","Over the coast"]]
+        for i in 4:
+            var by:=y+326+i*43
+            var sk:String=starts[i][0]
+            hit(sk,ix,by,250,37)
+            box(ix,by,250,37,Color("16344bf0") if not held.values().has(sk) else Color("234e6c"),9,Color("abcde53c"))
+            label(starts[i][1],ix+10,by+19,14,WHITE,112,0,true)
+            label(starts[i][2],ix+120,by+19,12,MIST,122,2,false)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Bay   /   0.4","Original 3D models, airport and Earth globe. For entertainment only."],
-            ["Earth map   •   Natural Earth 1:110m land and lakes","Public domain    /    naturalearthdata.com"],
+            ["SkyRealism Bay   /   0.5","Original 3D models, airport and Earth globe. For entertainment only."],["Earth map   •   Natural Earth 1:110m; airport data   •   OurAirports","Public domain    /    naturalearthdata.com    /    ourairports.com"],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],

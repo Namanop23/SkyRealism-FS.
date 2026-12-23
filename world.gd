@@ -294,6 +294,7 @@ func terminal(g):
 
 func town():
     var city:=Geo.new()
+    var homes:=Geo.new()
     var roads:=Geo.new()
     var lamps:=Geo.new()
     for sign_x in [-1,1]:
@@ -315,19 +316,34 @@ func town():
                 l*=wall_depth
                 var lot:=Color("5e686e").lerp(Color("878780"),rng.randf())
                 sheet(roads,x,z,119.,119.,.0,lot)
-                if h<65. and w<65.:
-                    var extra_height:=h*.48
-                    city.box(Vector3(x+43,extra_height*.5,z+12),Vector3(19,extra_height,44),c.darkened(.113))
-                city.box(Vector3(x,h*.5-4.,z),Vector3(w,h+8,l),c)
-                if h>73:
-                    city.box(Vector3(x,h+3,z),Vector3(w*.61,7,l*.49),c.darkened(.13))
-                    if h>161:
-                        city.box(Vector3(x,h+15,z),Vector3(1.7,29,1.7),c)
-                        lamps.box(Vector3(x,h+30,z),Vector3(2,2,2),Color("ff3025"))
-                        h+=30.
+                if h<24.:
+                    # Low-rise housing fills the outer districts between the main roads.
+                    for k in 4:
+                        var hx:float=x+(-31. if k%2==0 else 31.)
+                        var hz:float=z+(-30. if k<2 else 30.)
+                        var hw:=rng.randf_range(17.,25.)
+                        var hd:=rng.randf_range(18.,28.)
+                        var hh:=rng.randf_range(5.2,9.8)
+                        var hc:=Color("c8beae").lerp(Color("8f8c85"),rng.randf())
+                        var rc:=Color("a25f47").lerp(Color("73706c"),rng.randf())
+                        homes.box(Vector3(hx,hh*.5,hz),Vector3(hw,hh,hd),hc)
+                        homes.box(Vector3(hx,hh+1.2,hz),Vector3(hw*.82,2.4,hd*.82),rc)
+                    obstacles[Vector2i(roundi(x/133.),row)]=Vector3(48.,16.,48.)
+                else:
+                    if h<65. and w<65.:
+                        var extra_height:=h*.48
+                        city.box(Vector3(x+43,extra_height*.5,z+12),Vector3(19,extra_height,44),c.darkened(.113))
+                    city.box(Vector3(x,h*.5-4.,z),Vector3(w,h+8,l),c)
+                    if h>73:
+                        city.box(Vector3(x,h+3,z),Vector3(w*.61,7,l*.49),c.darkened(.13))
+                        if h>161:
+                            city.box(Vector3(x,h+15,z),Vector3(1.7,29,1.7),c)
+                            lamps.box(Vector3(x,h+30,z),Vector3(2,2,2),Color("ff3025"))
+                            h+=30.
+                    obstacles[Vector2i(roundi(x/133.),row)]=Vector3(w*.5,h+5.,l*.5)
                 lamps.box(Vector3(x-59,6,z+59),Vector3(1.9,1.6,1.8),Color("ffcd80"))
-                obstacles[Vector2i(roundi(x/133.),row)]=Vector3(w*.5,h+5.,l*.5)
     roads.finish(self,true,false)
+    homes.finish(self,true,false,walls)
     city.finish(self,true,false,walls)
     lamps.finish(self,false,false)
     # Road traffic is instanced to keep draw calls low on phones.

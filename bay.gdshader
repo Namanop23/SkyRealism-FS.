@@ -40,6 +40,15 @@ void sky(){
     vec3 low=mix(zenith,horizon,.55)*.80;
     vec3 cloud=mix(low,lit,edge)*(1.-storm*.54);
     skycolor=mix(skycolor,cloud,vapor*smoothstep(.0,.123,y));
+    vec2 cuv=rd.xz/(y+.085)*.155+vec2(travel*.63,1.27);
+    float cbase=fluff(cuv);
+    float cum=smoothstep(.87-.36*coverage,.96-.32*coverage,cbase)*smoothstep(.0,.075,y);
+    float cshadow=fluff(cuv+sun_direction.xz*.011);
+    float cedge=clamp(.36+11.*(cbase-cshadow)+.30*sun+.26*y,.0,1.);
+    vec3 cumlit=vec3(1.)*(.12+.88*daylight)+vec3(1.,.52,.28)*dusk*.42;
+    vec3 cumdark=mix(zenith,horizon,.62)*(.34+.62*daylight);
+    vec3 cumcol=mix(cumdark,cumlit,cedge)*(1.-storm*.5);
+    skycolor=mix(skycolor,cumcol,cum);
     skycolor=mix(skycolor,horizon,1.-smoothstep(-.20,0.,rd.y));
     COLOR=skycolor+vec3(.56,.73,1.)*flash*(vapor+.32);
 }

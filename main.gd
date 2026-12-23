@@ -27,6 +27,8 @@ var orbit:=Vector2(-2.24,.22)
 var flyby_set:=false
 var map_visible:=false
 var globe_visible:=false
+var search_text:=""
+var search_results:Array=[]
 var quality:=1
 var tilt:=false
 var trim:=Vector3.ZERO
@@ -142,7 +144,26 @@ func switch_page(page:String):
     panel.queue_redraw()
 
 func halted()->bool:
-    return screen in ["pause","conditions","help","credits","failed"]
+    return screen in ["pause","conditions","help","credits","failed","search","location"]
+
+func refresh_search():
+    search_results=globe.search_airports(search_text)
+
+func choose_airport(code:String)->bool:
+    if not globe.set_destination(code): return false
+    globe_visible=true
+    map_visible=true
+    return true
+
+func start_location(key:String):
+    match key:
+        "loc_runway": mode=0
+        "loc_final": mode=1
+        "loc_cruise": mode=2
+        "loc_gate": mode=3
+        _: return
+    save_preferences()
+    start()
 
 func _notification(what):
     if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -151,7 +172,8 @@ func _notification(what):
         if screen=="desk": get_tree().quit()
         elif screen=="failed": open_desk()
         elif screen=="pause": switch_page("")
-        elif screen in ["credits","help"]: switch_page("pause" if in_flight else "desk")
+        elif screen in ["credits","help","location"]: switch_page("pause" if in_flight else "desk")
+        elif screen=="search": switch_page("" if in_flight else "desk")
         else: switch_page("pause" if screen=="" else "")
 
 func _physics_process(dt):
@@ -255,7 +277,26 @@ func act(key:String):
         "menu": open_desk()
         "pause","help","credits","conditions","atc","ap","cam","systems":
             switch_page("" if screen==key else key)
-        "back": switch_page(("pause" if in_flight else "desk") if screen in ["credits","help"] else "")
+        "locations":
+            switch_page("" if screen=="location" else "location")
+        "globe_search":
+            search_text=""
+            refresh_search()
+            switch_page("search")
+        "icao_del":
+            if search_text.length()>0: search_text=search_text.left(search_text.length()-1)
+            refresh_search()
+        "icao_clear":
+            search_text=""
+            refresh_search()
+        "icao_ok":
+            refresh_search()
+            if search_results.is_empty():
+                s.tell("No airport found for "+search_text,2.)
+            else:
+                choose_airport(String(search_results[0].code))
+                switch_page("")
+        "back": switch_page(("pause" if in_flight else "desk") if screen in ["credits","help","location"] else ("" if screen!="search" or in_flight else "desk"))
         "sound": radio.apply_mute(not radio.muted)
         "voices": radio.enabled=not radio.enabled
         "tilt":
@@ -336,7 +377,19 @@ func act(key:String):
             show_hud=not show_hud
             switch_page("")
         _:
-            if key.begins_with("view"):
+            if key.begins_with("loc_"):
+                start_location(key)
+            elif key.begins_with("icao_"):
+                var letter:=key.substr(5)
+                if letter.length()==1 and search_text.length()<4:
+                    search_text+=letter
+                    refresh_search()
+            elif key.begins_with("pick_"):
+                var index:=int(key.substr(5))
+                if index>=0 and index<search_results.size():
+                    choose_airport(String(search_results[index].code))
+                    switch_page("")
+            elif key.begins_with("view"):
                 s.camera=int(key.right(1))
                 flyby_set=false
                 switch_page("")

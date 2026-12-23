@@ -29,6 +29,9 @@ func tour():
     scene.set_physics_process(false)
     await create_timer(.52).timeout
     await capture("desk")
+    scene.act("locations")
+    await capture("location")
+    scene.act("back")
     scene.act("start")
     await capture("chase")
     scene.act("systems")
@@ -101,6 +104,12 @@ func tour():
     for n in 4: scene._physics_process(1./60)
     await create_timer(.5).timeout
     await capture("globe")
+    scene.act("globe_search")
+    for ch in "KSFO": scene.act("icao_"+ch)
+    await capture("airport_search")
+    scene.act("pick_0")
+    await create_timer(.5).timeout
+    await capture("globe_selected")
     scene.act("globe")
     scene.act("view1")
     await create_timer(.3).timeout
