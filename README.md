@@ -1,4 +1,4 @@
-# SkyRealism Bay 0.6
+# SkyRealism Bay 0.7
 
 SkyRealism Bay is an original offline flight game built in Godot 4.4.1 for ARM64 and x86-64 Android. It runs in landscape and installs as `org.skyrealism.fs.bay` so it can coexist with the first SkyRealism FS prototype. No sign-in, microphone or network connection is needed to play. Every aircraft and feature is free.
 
@@ -26,6 +26,18 @@ On the flight deck, tap the arrows to choose an aircraft and an airline. Tap the
 The 3D setting is a fictional coastal airport with one runway, a terminal, taxiways, an animated ground services stand, parked aircraft, hills, a city with high-rise blocks and low-rise housing districts, moving vehicles and air traffic. The eight selectable aircraft are original interpretations of the Airbus A320-200, A350-900 and A380-800, and Boeing 737-800, 747-400, 767-300F, 777-300ER and 787-9. Dimensions, mass, wing area, thrust and cruise speed are approximate real values. There are 19 airline palettes. The paint and fleet pairings are illustrative. Names and trademarks belong to their owners. No affiliation or endorsement is implied.
 
 Aircraft use smooth lofted fuselages and engine nacelles, clearcoat paint, a 36-blade fan with spinner spiral and motion blur disc, translating thrust reverser sleeves and rolling wheels. Lighting uses a procedural sky with wispy high cloud and a lower cumulus cloud layer, sun and moon, realtime shadows, sky reflections, fog, wet tarmac, snow, city window lights at night and a cabin/cockpit lighting model. High is the default graphics preset. Low, Medium, High and Ultra change 3D render scale (0.58 to 1.00), MSAA, shadow atlas size and distance, sky radiance size and update mode, globe resolution and MSAA, camera far distance and AI traffic count. Adaptive resolution lowers the 3D render scale from measured frame time and raises it again when frames are fast. The FPS target can be set to 60 or 30. No on-device profiling session was run for this report; phone FPS and thermal behaviour are not measured. See [docs/GRAPHICS_AUDIT.md](docs/GRAPHICS_AUDIT.md) for the remaining visual limits and blockers.
+
+## Visual overhaul (0.7)
+
+The procedural low-poly aircraft and box-built gate vehicles were replaced with imported 3D assets. All assets are CC0 or public domain; see [docs/ASSETS.md](docs/ASSETS.md) and the in-game Credits page.
+
+* **Aircraft.** The fleet now uses two high-detail CC0 GLB airliners from the 3dassets.dev *Aircraft Fleet and Airfield* pack: a narrow-body twinjet (68,780 triangles) for the A320, 737, 787, A350, 777 and A380 entries, and a freighter jet (61,828 triangles) for the 767F and 747-400. Each model has modelled wings, winglets, engines, pylons, landing gear bogies, doors and control surfaces. Models are scaled to each type's length, given the selected airline livery through material colour roles, and their animated pivots (flaps, ailerons, elevator, rudder, gear) are driven by the existing flight state. The flight model, tuning values and gameplay are unchanged.
+* **3D cockpit window frame.** In Cockpit view the imported model now shows its cockpit shell and window pillars around the 2D glass instrument panel. A separate full 3D cockpit and cabin interior asset is not included (see blockers).
+* **Airport.** The control tower, jet bridge, passenger bus, fuel bowser, catering truck, baggage belt loader and pushback tug are imported CC0 GLB models from the same pack and the *Airport Terminal and Ground Operations* pack. Each replaces its box-built model and keeps the existing gate animation timing.
+* **Ground textures.** Runway, apron, taxiway and grass now use CC0 PBR photo textures from Poly Haven (asphalt_04, concrete, aerial_grass_rock), layered over the existing wear, wet, snow and night lighting logic.
+* **Size and Android fit.** The assets are stored as compact float32 GLB files (about 4 MB per airliner) with no image textures: all colour comes from PBR materials, so the APK stays small and needs no extra texture memory. Godot's 3D import compresses meshes for mobile. `tests/model_preview.gd` renders each imported asset standalone.
+
+**Not done in 0.7:** photoreal satellite terrain, real KSFO/KJFK/EGLL/OMDB airport layouts, a full 3D cockpit and cabin interior, and wide-body aircraft models. There are no free no-login CC0 wide-body or airliner-cockpit models in the catalogs searched. Scaled narrow-body models stand in for wide-body types. No on-device performance test was run.
 
 ## Loading and stability (0.6)
 

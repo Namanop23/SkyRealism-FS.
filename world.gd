@@ -11,6 +11,8 @@ var sky_mat:=ShaderMaterial.new()
 var water:=ShaderMaterial.new()
 var walls:=ShaderMaterial.new()
 var asphalt:=ShaderMaterial.new()
+var ground_mat:=ShaderMaterial.new()
+var asset_scenes:={}
 var rng:=RandomNumberGenerator.new()
 var land_noise:=FastNoiseLite.new()
 var day:=1.
@@ -30,13 +32,13 @@ var noise_texture:=NoiseTexture2D.new()
 var field:MeshInstance3D
 var plane_light:=SpotLight3D.new()
 var gate_root:Node3D
-var gate_bridge:MeshInstance3D
-var gate_bus:MeshInstance3D
-var gate_loader:MeshInstance3D
+var gate_bridge:Node3D
+var gate_bus:Node3D
+var gate_loader:Node3D
 var gate_cases:Array=[]
-var gate_fuel:MeshInstance3D
-var gate_catering:MeshInstance3D
-var gate_tug:MeshInstance3D
+var gate_fuel:Node3D
+var gate_catering:Node3D
+var gate_tug:Node3D
 var gate_cones:MeshInstance3D
 var gate_dock:=0.0
 
@@ -63,6 +65,15 @@ func setup_sky():
     light_shader.shader=preload("res://lights.gdshader")
     grass.shader=preload("res://grass.gdshader")
     grass.set_shader_parameter("grain",noise_texture)
+    # CC0 PBR textures from Poly Haven (asphalt_04, concrete, aerial_grass_rock).
+    asphalt.set_shader_parameter("surf",load("res://assets/textures/asphalt_04_diff_1k.jpg"))
+    asphalt.set_shader_parameter("surf_arm",load("res://assets/textures/asphalt_04_arm_1k.jpg"))
+    grass.set_shader_parameter("turf",load("res://assets/textures/aerial_grass_rock_diff_1k.jpg"))
+    grass.set_shader_parameter("turf_arm",load("res://assets/textures/aerial_grass_rock_arm_1k.jpg"))
+    ground_mat.shader=preload("res://ground.gdshader")
+    ground_mat.set_shader_parameter("slab",load("res://assets/textures/concrete_diff_1k.jpg"))
+    ground_mat.set_shader_parameter("slab_arm",load("res://assets/textures/concrete_arm_1k.jpg"))
+    ground_mat.set_shader_parameter("grain",noise_texture)
     env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
     env.tonemap_exposure=1.04
     env.tonemap_white=3.47
@@ -240,7 +251,7 @@ func airport():
         papi.append(bulb.finish(self,false,false))
     lights.lamp_boxes=true
     approach_lamps=lights.finish(self,false,false,light_shader)
-    ground.finish(self,true,false)
+    ground.finish(self,true,false,ground_mat)
     marks.finish(self,true,false)
     terminal(islands)
     apron_details(islands)
@@ -282,7 +293,7 @@ func terminal(g):
         g.box(Vector3(-387,26,z),Vector3(12,10,26),GLASS)
         for n in 3:
             g.box(Vector3(-280,1.1,z+29+n*4),Vector3(6,2.2,2.5),Color("edc05b"))
-        if j%4!=0:
+        if j in [-8,-4,4,8]:
             var jet:=Jet.new()
             add_child(jet)
             jet.build(posmod(j,8),abs(j),false)
@@ -300,13 +311,8 @@ func terminal(g):
             var p:=Vector3(-224,0,(39+n*82)*sign_z)
             g.box(p+Vector3.UP*12,Vector3(.63,24,.63),Color("5f6976"))
             g.box(p+Vector3.UP*24,Vector3(4,1.4,2),PAINT)
-    var tower:=Vector3(-192,0,612)
-    g.box(tower+Vector3.UP*33,Vector3(11,66,12),HANGAR)
-    g.box(tower+Vector3(5.6,33,0),Vector3(.3,66,5),GLASS)
-    for y in [55,60,64,72]:
-        g.box(tower+Vector3.UP*y,Vector3(26,1.75,24),HANGAR)
-    windows.box(tower+Vector3.UP*62,Vector3(22,19,21),GLASS)
-    g.box(tower+Vector3.UP*79,Vector3(.54,17,.54),Color("e35d4e"))
+    # Control tower from the CC0 airport pack (replaces the box stack).
+    place_asset("tower",self,Vector3(-192,0,612),0.,Vector3(30,79,26))
     windows.finish(self,true,true,walls)
 
 func town():
@@ -434,70 +440,61 @@ func tick(s,dt:float):
         plane_light.rotation=Vector3(-.104,-s.hdg,0.)
     update_gate(s,dt)
 
+func asset_bounds(node:Node)->Array:
+    var lo:=Vector3(1e9,1e9,1e9)
+    var hi:=Vector3(-1e9,-1e9,-1e9)
+    var stack:Array=[node]
+    while not stack.is_empty():
+        var cur:Node=stack.pop_back()
+        if cur is MeshInstance3D and (cur as MeshInstance3D).mesh!=null:
+            var mi:MeshInstance3D=cur
+            var t:=Transform3D.IDENTITY
+            var p:Node=mi
+            while p!=node:
+                if p is Node3D: t=(p as Node3D).transform*t
+                p=p.get_parent()
+            var box:AABB=mi.get_aabb()
+            for i in 8:
+                var corner:=box.position+Vector3(box.size.x*((i>>0)&1),box.size.y*((i>>1)&1),box.size.z*((i>>2)&1))
+                var w:Vector3=t*corner
+                lo=lo.min(w); hi=hi.max(w)
+        for ch in cur.get_children(): stack.append(ch)
+    return [lo,hi]
+
+# Place an imported CC0 airport asset, scaled to a target size (width, height, length)
+# with its base centre at pos. Returns a holder node for animation.
+func place_asset(key:String,parent:Node3D,pos:Vector3,yaw:float,target:Vector3)->Node3D:
+    if not asset_scenes.has(key):
+        var path:String="res://assets/airport/"+key+".glb"
+        asset_scenes[key]=load(path) if ResourceLoader.exists(path) else null
+    var packed:PackedScene=asset_scenes[key]
+    if packed==null: return null
+    var holder:=Node3D.new()
+    holder.name=key
+    parent.add_child(holder)
+    holder.position=pos
+    holder.rotation.y=yaw
+    var model:Node3D=packed.instantiate()
+    holder.add_child(model)
+    var box:Array=asset_bounds(model)
+    var size:Vector3=box[1]-box[0]
+    var lo:Vector3=box[0]
+    var hi:Vector3=box[1]
+    var k:=Vector3(target.x/maxf(size.x,.001),target.y/maxf(size.y,.001),target.z/maxf(size.z,.001))
+    model.scale=k
+    model.position=Vector3(-(lo.x+hi.x)*.5*k.x,-lo.y*k.y,-(lo.z+hi.z)*.5*k.z)
+    return holder
+
 func gate_services():
     gate_root=Node3D.new()
     add_child(gate_root)
-    # Air bridge stretches from the terminal to the forward door.
+    # CC0 airport ground-service assets replace the old box vehicles.
+    gate_bridge=place_asset("jetbridge",gate_root,Vector3(-354,4,0),PI*.5,Vector3(3.9,6.0,21.9))
+    gate_bus=place_asset("apronbus",gate_root,Vector3(-352,0,7.8),PI*.5,Vector3(2.7,3.0,11.5))
+    gate_fuel=place_asset("fuelbowser",gate_root,Vector3(-356,0,-14),PI*.5,Vector3(2.5,3.7,8.4))
+    gate_catering=place_asset("catering",gate_root,Vector3(-356,0,15.5),PI*.5,Vector3(2.6,6.1,7.6))
+    gate_loader=place_asset("beltloader",gate_root,Vector3(-262,0,5.35),PI*.5,Vector3(2.2,3.2,8.4))
     var g:=Geo.new()
-    g.box(Vector3(13,0,0),Vector3(26,2.5,3.1),Color("d7dde1"))
-    g.box(Vector3(13,.45,0),Vector3(26,.9,3.16),Color("34566c"))
-    g.box(Vector3(13,.45,1.58),Vector3(26,.16,.12),Color("9aa6ae"))
-    g.box(Vector3(13,.45,-1.58),Vector3(26,.16,.12),Color("9aa6ae"))
-    for k in 4:
-        g.box(Vector3(4.5+k*5.6,-2.5,1.45),Vector3(.4,5.,.4),Color("7c8791"))
-        g.box(Vector3(4.5+k*5.6,-2.5,-1.45),Vector3(.4,5.,.4),Color("7c8791"))
-        g.box(Vector3(4.5+k*5.6,-5.,1.45),Vector3(.95,.45,.66),Color("2b3036"))
-        g.box(Vector3(4.5+k*5.6,-5.,-1.45),Vector3(.95,.45,.66),Color("2b3036"))
-    gate_bridge=g.finish(gate_root,true,true)
-    gate_bridge.position=Vector3(-354,4.,0)
-    # Passenger bus.
-    g=Geo.new()
-    g.box(Vector3(0,1.85,0),Vector3(9.6,2.7,2.7),Color("f1f3f4"))
-    g.box(Vector3(0,2.35,0),Vector3(9.2,1.05,2.74),Color("27475e"))
-    g.box(Vector3(0,.6,0),Vector3(9.5,.6,2.66),Color("2f6fae"))
-    for k in 3:
-        for side in [-1,1]:
-            g.box(Vector3(-2.9+k*2.9,.42,side*1.3),Vector3(1.05,1.05,.4),Color("1b2026"))
-    gate_bus=g.finish(gate_root,true,true)
-    # Fuel tanker.
-    g=Geo.new()
-    g.box(Vector3(-.9,1.75,0),Vector3(7.2,2.2,2.5),Color("e9ebec"))
-    g.box(Vector3(-.9,2.55,0),Vector3(6.4,.35,2.1),Color("d6dde1"))
-    g.box(Vector3(3.2,1.55,0),Vector3(1.9,2.0,2.3),Color("c33a32"))
-    g.box(Vector3(3.35,2.,0),Vector3(1.2,.7,2.34),Color("22384a"))
-    for z in [-1.25,1.25]:
-        for x in [-2.6,2.9]:
-            g.box(Vector3(x,.5,z),Vector3(1.15,1.15,.4),Color("1b2026"))
-    gate_fuel=g.finish(gate_root,true,true)
-    # Catering truck with raised body.
-    g=Geo.new()
-    g.box(Vector3(0,.75,0),Vector3(6.4,1.,2.4),Color("eef0f1"))
-    g.box(Vector3(-1.1,2.95,0),Vector3(4.4,2.5,2.5),Color("f5f6f7"))
-    g.box(Vector3(-1.1,3.25,0),Vector3(4.2,.65,2.54),Color("2b6fa9"))
-    g.box(Vector3(2.35,1.45,0),Vector3(1.7,1.8,2.2),Color("dfe3e6"))
-    g.box(Vector3(2.5,1.9,0),Vector3(1.,.65,2.24),Color("22384a"))
-    for z in [-1.15,1.15]:
-        for x in [-2.,2.1]:
-            g.box(Vector3(x,.46,z),Vector3(1.05,1.05,.38),Color("1b2026"))
-    gate_catering=g.finish(gate_root,true,true)
-    # Baggage belt loader.
-    g=Geo.new()
-    g.box(Vector3(0,.8,0),Vector3(5.6,1.2,2.1),Color("d5dade"))
-    g.box(Vector3(1.6,2.05,0),Vector3(1.9,1.4,2.0),Color("e6e9eb"))
-    g.box(Vector3(1.75,2.45,0),Vector3(1.1,.6,2.06),Color("20384c"))
-    g.box(Vector3(.2,1.25,0),Vector3(5.2,.22,1.1),Color("31373d"))
-    for z in [-1.05,1.05]:
-        for x in [-1.8,1.6]:
-            g.box(Vector3(x,.44,z),Vector3(.95,.95,.36),Color("1b2026"))
-    gate_loader=g.finish(gate_root,true,true)
-    gate_loader.position=Vector3(-262,0,5.3)
-    g=Geo.new()
-    g.beam(Vector3(3.1,1.5,0),Vector3(-1.4,4.2,0),1.1,.22,Color("3a4046"))
-    g.beam(Vector3(3.1,1.58,0),Vector3(-1.4,4.28,0),.8,.08,Color("6e777f"))
-    g.beam(Vector3(1.,.8,1.05),Vector3(1.,2.4,1.05),.14,.14,Color("88929a"))
-    g.beam(Vector3(1.,.8,-1.05),Vector3(1.,2.4,-1.05),.14,.14,Color("88929a"))
-    var belt:=g.finish(gate_loader,true,true)
-    belt.name="belt"
     for i in 8:
         var case_geo:=Geo.new()
         var col:Color=Color("7c5b39").lerp(Color("3d5f86"),fmod(i*.37,1.))
@@ -506,17 +503,8 @@ func gate_services():
         var item:=case_geo.finish(self,true,false)
         gate_cases.append(item)
     # Pushback tug.
-    g=Geo.new()
-    g.box(Vector3(0,.82,0),Vector3(2.6,1.2,5.8),Color("e7b62c"))
-    g.box(Vector3(0,1.62,-.3),Vector3(2.3,1.3,2.3),Color("e7b62c"))
-    g.box(Vector3(0,1.9,-.9),Vector3(2.34,.72,.2),Color("22384a"))
-    g.box(Vector3(0,1.9,.86),Vector3(2.34,.62,.2),Color("22384a"))
-    g.box(Vector3(0,2.34,-.3),Vector3(1.4,.2,1.4),Color("ff8f2e"))
-    for z in [-1.9,1.9]:
-        for x in [-1.32,1.32]:
-            g.box(Vector3(x,.52,z),Vector3(.42,1.05,1.05),Color("1b2026"))
-    gate_tug=g.finish(self,true,true)
-    gate_tug.visible=false
+    gate_tug=place_asset("pushbacktug",self,Vector3.ZERO,0.,Vector3(2.8,2.6,5.5))
+    if gate_tug!=null: gate_tug.visible=false
     # Parking cones around the stand.
     g=Geo.new()
     for p in [Vector2(-312,10),Vector2(-312,-10),Vector2(-285,11),Vector2(-285,-11),Vector2(-258,10),Vector2(-258,-10)]:
@@ -554,18 +542,22 @@ func update_gate(s,dt:float):
     var door_y:float=2.2+r*.72
     var tip_x:float=s.pos.x-L*.5+L*.115
     var span_scale:float=clampf((tip_x+354.)/26.,.32,2.45)
-    gate_bridge.visible=gate_root.visible and active and gate_dock>.002 and ground and at_stand
-    gate_bridge.position=Vector3(-354,door_y,0)
-    gate_bridge.scale.x=lerpf(.4,span_scale,gate_dock)
+    if gate_bridge!=null:
+        gate_bridge.visible=gate_root.visible and active and gate_dock>.002 and ground and at_stand
+        gate_bridge.position=Vector3(-354,door_y-3.3,0)
+        gate_bridge.rotation.y=PI*.5
+        gate_bridge.scale=Vector3(1.,1.,lerpf(.4,span_scale*1.186,gate_dock))
     var at_gate_now:=active and ground and at_stand
-    gate_bus.visible=at_gate_now and stage==0
-    if gate_bus.visible:
-        var prog:=clampf(s.boarding,0.,1.)
-        gate_bus.position=Vector3(-352.+40.*sin(prog*PI),0.,7.8)
-        gate_bus.rotation.y=PI*.5 if prog<.5 else -PI*.5
-    gate_loader.visible=at_gate_now and (stage==0 or stage==1)
-    if gate_loader.visible:
-        gate_loader.position=Vector3(-262,-.15 if stage==1 else .0,5.35)
+    if gate_bus!=null:
+        gate_bus.visible=at_gate_now and stage==0
+        if gate_bus.visible:
+            var prog:=clampf(s.boarding,0.,1.)
+            gate_bus.position=Vector3(-352.+40.*sin(prog*PI),0.,7.8)
+            gate_bus.rotation.y=PI*.5 if prog<.5 else -PI*.5
+    if gate_loader!=null:
+        gate_loader.visible=at_gate_now and (stage==0 or stage==1)
+        if gate_loader.visible:
+            gate_loader.position=Vector3(-262,-.15 if stage==1 else .0,5.35)
     for i in gate_cases.size():
         var item:MeshInstance3D=gate_cases[i]
         var p:=fposmod(s.baggage*3.4+float(i)/float(gate_cases.size()),1.)
@@ -573,23 +565,26 @@ func update_gate(s,dt:float):
         if item.visible:
             item.position=Vector3(-258.8-5.2*p,1.72+3.15*p,5.35)
             item.rotation=Vector3(.49,0.,0.)
-    gate_fuel.visible=at_gate_now and stage<=1
-    if gate_fuel.visible:
-        var fp:=smoothstep(0.,.32,s.boarding)
-        gate_fuel.position=Vector3(lerpf(-356.,-292.,fp),0.,-14.)
-        gate_fuel.rotation.y=PI*.5
-    gate_catering.visible=at_gate_now and stage<=1
-    if gate_catering.visible:
-        var cp:=smoothstep(0.,.42,s.boarding)
-        gate_catering.position=Vector3(lerpf(-356.,-296.,cp),0.,15.5)
-        gate_catering.rotation.y=PI*.5
-    gate_tug.visible=active and stage==2 and ground
-    if gate_tug.visible:
-        var fwd:=Vector3(sin(s.hdg),0.,-cos(s.hdg))
-        gate_tug.position=s.pos+fwd*(L*.5+3.)
-        gate_tug.position.y=0.
-        gate_tug.rotation.y=-s.hdg
-    gate_cones.visible=at_gate_now and stage in [0,1,8]
+    if gate_fuel!=null:
+        gate_fuel.visible=at_gate_now and stage<=1
+        if gate_fuel.visible:
+            var fp:=smoothstep(0.,.32,s.boarding)
+            gate_fuel.position=Vector3(lerpf(-356.,-292.,fp),0.,-14.)
+            gate_fuel.rotation.y=PI*.5
+    if gate_catering!=null:
+        gate_catering.visible=at_gate_now and stage<=1
+        if gate_catering.visible:
+            var cp:=smoothstep(0.,.42,s.boarding)
+            gate_catering.position=Vector3(lerpf(-356.,-296.,cp),0.,15.5)
+            gate_catering.rotation.y=PI*.5
+    if gate_tug!=null:
+        gate_tug.visible=active and stage==2 and ground
+        if gate_tug.visible:
+            var fwd:=Vector3(sin(s.hdg),0.,-cos(s.hdg))
+            gate_tug.position=s.pos+fwd*(L*.5+3.)
+            gate_tug.position.y=0.
+            gate_tug.rotation.y=-s.hdg
+    if gate_cones!=null: gate_cones.visible=at_gate_now and stage in [0,1,8]
 
 func lighting(s):
     var a:float=(s.hour-6.)*PI/12.

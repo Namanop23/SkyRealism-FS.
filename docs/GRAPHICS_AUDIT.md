@@ -1,4 +1,4 @@
-# Graphics and stability audit (0.6)
+# Graphics and stability audit (0.6 / 0.7)
 
 This file records the technical limits found in the code and the blockers that stop a
 full Aerofly FS Global visual overhaul in the current project and build environment.
@@ -57,21 +57,38 @@ full Aerofly FS Global visual overhaul in the current project and build environm
 - `tests/perf.gd` measures boot time, stage times, frame times, draw calls, primitives,
   objects and memory per screen, and has a real-time soak mode.
 
+## What changed in 0.7
+
+- Imported two CC0 high-detail CC0 airliner GLBs (narrow-body twinjet, 68,780 triangles; freighter jet, 61,828 triangles) and replaced the procedural `jet.gd` mesh as the primary player and AI aircraft model. The old procedural mesh remains only as a fallback. See `docs/ASSETS.md`.
+- Bound the imported pivots to the existing flight state: flaps, ailerons, elevator, rudder, landing gear visibility and navigation light emission.
+- Imported eight CC0 airport models (control tower, jet bridge, apron bus, fuel bowser, catering truck, belt loader, pushback tug, ground power unit) and replaced the box-built tower and gate vehicles.
+- Added CC0 Poly Haven PBR photo textures to the runway/taxiway shader, apron concrete shader and grass shader.
+- Parked display aircraft reduced from 13 to 4 stands to keep the imported models inside the mobile triangle budget.
+
 ## Remaining blockers for Aerofly-level visuals
 
 These are not fixed by code changes in this environment:
 
-- **Art assets.** Detailed Airbus/Boeing models, high-resolution PBR texture sets,
-  3D cockpit shells and liveries need artists or licensed third-party assets. The project
-  has no such assets and no budget or download source for them here. Procedural substitutes
-  would still be low-poly.
-- **Satellite imagery and elevation.** Public sources exist (for example NASA Blue Marble,
-  Copernicus DEM, OpenStreetMap data), but a flyable photoreal region needs gigabytes of
-  tiles, a tile streaming and LOD system, terrain splatting, and careful licence handling.
-  That cannot be produced or verified in this session.
-- **Real airports.** KSFO, KJFK, EGLL and OMDB need airport layout data (runways, taxiways,
-  buildings) converted to meshes, plus orthophoto ground textures and terminal interiors.
-  The current airport data only has runways for the route finder.
+- **Cockpit and cabin interiors.** The imported CC0 airliner models are exterior models.
+  They include a cockpit window shell and instrument-panel mesh, but no modelled 3D cockpit
+  or cabin. The flight instruments are still the 2D panel drawn over the 3D view. No free,
+  no-login, directly downloadable airliner cockpit/cabin model was found (Sketchfab needs
+  a login; FlightGear aircraft are GPL and in AC3D format that needs a conversion pipeline).
+- **Wide-body models.** The CC0 pack has one narrow-body twinjet and one freighter. The
+  787, A350, 777, A380 and 767F use the same models scaled to the type's length, so their
+  proportions and engine count are not accurate. No free no-login CC0 wide-body or
+  four-engine airliner model was found.
+- **Satellite imagery and elevation.** Public sources exist (USGS NAIP orthoimagery for the
+  USA, EOX Sentinel-2 cloudless 2017 CC BY 4.0 globally, NASA Blue Marble), but the game
+  world is a fictional bay with fixed gameplay coordinates. Draping a real orthophoto over
+  it would not line up with the coast, airport or city. A photoreal region needs new
+  terrain geometry from elevation data, gigabytes of tiles, tile streaming and LOD, and
+  licence attribution. That was not produced in this session. The ground now uses CC0 PBR
+  grass, asphalt and concrete textures instead.
+- **Real airports.** KSFO, KJFK, EGLL and OMDB are still route-planning entries only. The
+  flown scenery stays at the fictional Meridian Bay. Real airport layouts would need
+  airport data converted to meshes and new collision, gate and approach geometry that
+  matches the existing flight model.
 - **Renderer limits.** GL Compatibility does not support SSAO, SSR, volumetric fog or
   clustered lights. Moving to the Godot Mobile or Forward+ renderer is needed for those
   effects, and that needs fresh on-device testing and driver checks.

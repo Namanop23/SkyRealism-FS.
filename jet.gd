@@ -1,5 +1,10 @@
 extends Node3D
 const Geo=preload("res://geometry.gd")
+# CC0 high-detail GLB models (3dassets.dev, Aircraft Fleet and Airfield pack).
+# Generated mesh is used only as a fallback when an asset file is missing.
+const ASSET_MODELS={0:"narrowbody",1:"narrowbody",2:"narrowbody",3:"narrowbody",4:"narrowbody",5:"narrowbody",6:"freighter",7:"freighter"}
+const ASSET_LENGTH={"narrowbody":39.386,"freighter":37.288}
+static var asset_scenes:={}
 # Approximate airframe proportions in metres, followed by gameplay tuning.
 # name, length, span, diameter, engine radius, flight mass, wing area, total thrust kN, schemes, sound
 const FLEET=[
@@ -63,6 +68,15 @@ var fine:=true
 var airframe:MeshInstance3D
 var letters: Array=[]
 var body:=Geo.new()
+var asset:Node3D
+var asset_kind:=""
+var asset_rest:={}
+var asset_flaps:Array=[]
+var asset_ailerons:Array=[]
+var asset_elevator:Node3D
+var asset_rudder:Node3D
+var asset_gear:Array=[]
+var asset_nav:Array=[]
 
 func build(k:int,paint:int,detail:=true):
     kind=k
@@ -75,6 +89,7 @@ func build(k:int,paint:int,detail:=true):
     eng=data[4]
     wheel_height=maxf(r*1.66,eng*2.12+.92)
     for c in PAINT[scheme]: colors.append(Color(c))
+    if build_asset(k): return
     fuselage()
     tail()
     for side in [-1,1]:
@@ -424,7 +439,161 @@ func undercarriage():
                     hub_radius.append(h)
     trunks.finish(wheels)
 
+# Build the visual model from the imported GLB asset and bind its pivots.
+func build_asset(k:int)->bool:
+    var model:String=ASSET_MODELS.get(k,"")
+    var path:String="res://assets/aircraft/"+model+".glb"
+    if model=="" or not ResourceLoader.exists(path): return false
+    if not asset_scenes.has(model): asset_scenes[model]=load(path)
+    var packed:PackedScene=asset_scenes[model]
+    if packed==null: return false
+    asset_kind=model
+    asset=packed.instantiate()
+    asset.name="AssetModel"
+    add_child(asset)
+    var sc:float=body_length/float(ASSET_LENGTH[model])
+    asset.rotation.y=PI
+    asset.scale=Vector3.ONE*sc
+    asset.position.y=-wheel_height
+    collect_asset(asset)
+    # Airline title on both sides of the fuselage.
+    for s in [-1,1]:
+        var side:=float(s)
+        var label:=Label3D.new()
+        label.text=scheme.to_upper()
+        label.font_size=80
+        label.outline_size=0
+        label.modulate=colors[3]
+        label.shaded=true
+        label.double_sided=false
+        label.pixel_size=minf(r*.0047,.228*body_length/(label.text.length()*55.))
+        label.rotation.y=side*PI*.5
+        label.position=Vector3(side*r*.95,r*.43,-body_length*.135)
+        add_child(label)
+        letters.append(label)
+    return true
+
+func collect_asset(n:Node):
+    var key:String=String(n.name)
+    match key:
+        "flap-right","flap-left": asset_flaps.append(n)
+        "aileron-right","aileron-left": asset_ailerons.append(n)
+        "elevator": asset_elevator=n
+        "rudder": asset_rudder=n
+        "gear-main-right","gear-main-left","gear-nose": asset_gear.append(n)
+    if n is MeshInstance3D:
+        var mi:MeshInstance3D=n
+        mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fine else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        var mesh:Mesh=mi.mesh
+        if mesh!=null:
+            for s in mesh.get_surface_count():
+                var src:Material=mesh.surface_get_material(s)
+                var mat_name:String=src.resource_name if src!=null else ""
+                var mat:StandardMaterial3D
+                if asset_rest.has(mat_name):
+                    mat=asset_rest[mat_name]
+                else:
+                    mat=make_asset_material(mat_name,src)
+                    asset_rest[mat_name]=mat
+                mi.set_surface_override_material(s,mat)
+    for ch in n.get_children(): collect_asset(ch)
+
+func make_asset_material(mat_name:String,src:Material)->StandardMaterial3D:
+    var m:=StandardMaterial3D.new()
+    if src is StandardMaterial3D:
+        m=(src as StandardMaterial3D).duplicate()
+    m.resource_name=mat_name
+    match mat_name:
+        "shell":
+            m.albedo_color=colors[0]
+            m.metallic=.18
+            m.roughness=.29
+            m.clearcoat_enabled=true
+            m.clearcoat=.62
+            m.clearcoat_roughness=.14
+        "concrete":
+            m.albedo_color=colors[0].lerp(colors[4],.18)
+            m.metallic=.14
+            m.roughness=.34
+            m.clearcoat_enabled=true
+            m.clearcoat=.52
+            m.clearcoat_roughness=.18
+        "trim":
+            m.albedo_color=colors[1]
+            m.metallic=.22
+            m.roughness=.32
+            m.clearcoat_enabled=true
+            m.clearcoat=.48
+            m.clearcoat_roughness=.18
+        "accent":
+            m.albedo_color=colors[2]
+            m.metallic=.12
+            m.roughness=.36
+            m.clearcoat_enabled=true
+            m.clearcoat=.4
+            m.clearcoat_roughness=.2
+        "steel":
+            m.albedo_color=Color("8d98a2")
+            m.metallic=.82
+            m.roughness=.32
+        "alloy":
+            m.albedo_color=Color("c9d0d6")
+            m.metallic=.92
+            m.roughness=.24
+        "dark":
+            m.albedo_color=Color("1a1f25")
+            m.metallic=.25
+            m.roughness=.55
+        "glass":
+            m.albedo_color=Color(colors[1].r*.35+.06,colors[1].g*.35+.09,colors[1].b*.35+.12,.55)
+            m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+            m.roughness=.04
+            m.metallic=.35
+        "instr":
+            m.albedo_color=Color("0c1a24")
+            m.emission_enabled=true
+            m.emission=Color("1f9a90")
+            m.emission_energy_multiplier=.5
+            m.roughness=.22
+        "navRed":
+            m.albedo_color=Color("c02018")
+            m.emission_enabled=true
+            m.emission=Color("ff2a1e")
+            m.emission_energy_multiplier=.15
+            m.roughness=.3
+            asset_nav.append(m)
+        "navGreen":
+            m.albedo_color=Color("1d9c4a")
+            m.emission_enabled=true
+            m.emission=Color("2cff6a")
+            m.emission_energy_multiplier=.15
+            m.roughness=.3
+            asset_nav.append(m)
+        "navWhite":
+            m.albedo_color=Color("f4f1e4")
+            m.emission_enabled=true
+            m.emission=Color("fff4d8")
+            m.emission_energy_multiplier=.15
+            m.roughness=.25
+            asset_nav.append(m)
+    return m
+
+func animate_asset(dt:float,sim):
+    for n in asset_flaps: n.rotation.x=sim.flap_amount*.52
+    for n in asset_ailerons:
+        var signum:=1. if String(n.name).ends_with("right") else -1.
+        n.rotation.x=signum*sim.stick.x*.32
+    if asset_elevator!=null: asset_elevator.rotation.x=-sim.stick.y*.32
+    if asset_rudder!=null: asset_rudder.rotation.y=-sim.stick.x*.22
+    for n in asset_gear: n.visible=sim.legs>.045
+    var power:=2.8 if sim.beacon else .12
+    for m in asset_nav: m.emission_energy_multiplier=power
+    reverse_amount=0.
+
 func animate(dt:float,sim):
+    if asset!=null:
+        animate_asset(dt,sim)
+        return
     wheels.visible=sim.legs>.035
     wheels.scale.y=maxf(.025,sim.legs)
     for f in flaps: f.rotation.x=sim.flap_amount*.626
