@@ -40,7 +40,7 @@ var gate_tug:MeshInstance3D
 var gate_cones:MeshInstance3D
 var gate_dock:=0.0
 
-func setup():
+func setup_sky():
     rng.seed=81172
     land_noise.seed=4092
     land_noise.frequency=.000248
@@ -96,15 +96,32 @@ func setup():
     plane_light.spot_angle=19.
     plane_light.spot_attenuation=.33
     plane_light.light_energy=6.
+
+func setup_coast():
     coast()
+
+func setup_airport():
     airport()
+
+func setup_town():
     town()
+
+func setup_gate():
     gate_services()
-    for i in 4:
-        var jet:=Jet.new()
-        add_child(jet)
-        jet.build([4,3,0,7][i],i,false)
-        traffic.append(jet)
+
+func setup_traffic(i:int):
+    var jet:=Jet.new()
+    add_child(jet)
+    jet.build([4,3,0,7][i],i,false)
+    traffic.append(jet)
+
+func setup():
+    setup_sky()
+    setup_coast()
+    setup_airport()
+    setup_town()
+    setup_gate()
+    for i in 4: setup_traffic(i)
 
 func sheet(g,x:float,z:float,w:float,l:float,y:float,c:Color):
     var a:=Vector3(x-.5*w,y,z-.5*l)
@@ -406,6 +423,7 @@ func tick(s,dt:float):
             papi[i].material_override.albedo_color=Color("fffde7") if angle>2.65+.213*i else Color("ff291d")
     for i in 4:
         var jet=traffic[i]
+        if not jet.visible: continue
         var turn:=clock*(.021+i*.004)+1.48*i
         var radius:=3520.+i*790
         jet.position=Vector3(radius*sin(turn),426.+i*248.+sin(turn)*84.,-radius*cos(turn)-370.)

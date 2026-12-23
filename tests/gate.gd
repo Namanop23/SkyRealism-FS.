@@ -42,6 +42,10 @@ func run():
     root.add_child(scene)
     scene.set_physics_process(false)
     ui=scene.panel
+    require(scene.loading and not scene.booted,"loading screen starts first")
+    while not scene.booted:
+        await process_frame
+    require(not scene.loading and scene.booted,"staged boot completes")
     await frames()
     # --- Gate departure ---
     scene.mode=3
@@ -154,6 +158,7 @@ func run():
     await tap("globe")
     await frames()
     require(scene.globe_visible and ui.buttons.has("globe_drag"),"globe active")
+    require(scene.globe.viewport.render_target_update_mode!=SubViewport.UPDATE_ALWAYS,"globe redraws on demand only")
     var info0:Dictionary=scene.globe.route_info(scene.s.kind)
     require(info0.nm>500. and info0.nm<9000.,"route distance "+str(info0.nm))
     require(info0.minutes>60. and info0.minutes<1500.,"route duration "+str(info0.minutes))
@@ -254,12 +259,27 @@ func run():
     await tap("ap")
     require(scene.screen=="ap","cockpit MCP opens autopilot")
     await tap("back")
-    # --- Quality setting ---
-    scene.act("quality")
-    require(scene.quality in [0,1,2],"quality cycle")
-    scene.act("quality")
-    scene.act("quality")
-    require(scene.quality==1,"quality restored")
+    # --- Graphics presets, adaptive resolution and frame cap ---
+    require(scene.quality==2 and scene.QUALITY_NAMES[scene.quality]=="High","default graphics preset")
+    require(scene.adaptive and scene.target_fps==60 and Engine.max_fps==60,"default performance settings")
+    var scales:Array=[]
+    for i in 4:
+        scene.act("quality")
+        scales.append(scene.base_scale)
+        require(scene.adaptive_scale==1.,"quality resets adaptive scale")
+    var distinct:={}
+    for v in scales: distinct[v]=true
+    require(distinct.size()==4,"four graphics presets")
+    require(scene.quality==2,"quality restored")
+    require(scene.QUALITY_NAMES==["Low","Medium","High","Ultra"],"preset names")
+    scene.act("adaptive")
+    require(not scene.adaptive,"adaptive toggle off")
+    scene.act("adaptive")
+    require(scene.adaptive,"adaptive toggle on")
+    scene.act("fps")
+    require(scene.target_fps==30 and Engine.max_fps==30,"30 FPS mode")
+    scene.act("fps")
+    require(scene.target_fps==60 and Engine.max_fps==60,"60 FPS mode")
     print("Gate tests completed with ",errors," errors")
     for player in scene.radio.get_children(): player.stop()
     await create_timer(.24).timeout

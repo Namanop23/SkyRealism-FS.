@@ -7,7 +7,14 @@ const DeckUI=preload("res://panel.gd")
 const Globe=preload("res://globe.gd")
 const HOURS=[6.45,11.6,17.51,22.25]
 const TIMES=["Dawn","Day","Sunset","Night"]
-const QUALITY_NAMES=["Performance","Balanced","High"]
+const QUALITY_NAMES=["Low","Medium","High","Ultra"]
+# scale: 3D render scale, msaa: 0/1/2, radiance: 0=32,1=64,2=128, traffic: visible AI jets.
+const QUALITY_SETTINGS=[
+    {"scale":.58,"msaa":0,"shadow":1024,"radiance":0,"realtime_sky":false,"globe":448,"globe_msaa":0,"traffic":2,"far":21000.,"shadow_dist":170.},
+    {"scale":.72,"msaa":0,"shadow":2048,"radiance":1,"realtime_sky":false,"globe":512,"globe_msaa":0,"traffic":3,"far":26000.,"shadow_dist":210.},
+    {"scale":.86,"msaa":1,"shadow":2048,"radiance":1,"realtime_sky":true,"globe":600,"globe_msaa":1,"traffic":4,"far":29000.,"shadow_dist":236.},
+    {"scale":1.,"msaa":2,"shadow":4096,"radiance":2,"realtime_sky":true,"globe":720,"globe_msaa":2,"traffic":4,"far":34000.,"shadow_dist":280.}
+]
 var world=World.new()
 var s=Flight.new()
 var radio=Radio.new()
@@ -29,7 +36,19 @@ var map_visible:=false
 var globe_visible:=false
 var search_text:=""
 var search_results:Array=[]
-var quality:=1
+var quality:=2
+var adaptive:=true
+var target_fps:=60
+var base_scale:=.86
+var adaptive_scale:=1.
+var frame_sum:=0.
+var frame_count:=0
+var booted:=false
+var loading:=true
+var loading_progress:=0.
+var loading_step:="Starting"
+var jet_pool:Array=[]
+var prebuilt:={}
 var tilt:=false
 var trim:=Vector3.ZERO
 var help:=true
@@ -39,30 +58,143 @@ var evolving:=false
 
 func _ready():
     add_child(world)
-    world.setup()
     add_child(globe)
-    globe.setup()
     add_child(view)
-    view.near=.56
+    view.near=.47
     view.far=29000
     view.current=true
+    view.position=Vector3(2470,820,900)
+    view.look_at(Vector3(1450,20,-160))
     add_child(radio)
     panel=DeckUI.new()
     panel.root=self
     add_child(panel)
     panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     load_preferences()
+    booted=false
+    loading=true
+    loading_progress=0.
+    loading_step="Starting"
     apply_quality()
+    _boot()
+
+# Build the world in stages, one stage per frame, with a visible progress screen.
+func _boot():
+    var stages:Array=[
+        ["Sky and light",Callable(world,"setup_sky")],
+        ["Coast and water",Callable(world,"setup_coast")],
+        ["Airport and runway",Callable(world,"setup_airport")],
+        ["City and roads",Callable(world,"setup_town")],
+        ["Ground services",Callable(world,"setup_gate")]
+    ]
+    var total:=stages.size()+9
+    var done:=0
+    for st in stages:
+        loading_step=String(st[0])
+        loading_progress=float(done)/float(total)
+        await get_tree().process_frame
+        var t0:=Time.get_ticks_msec()
+        st[1].call()
+        print("SkyRealism load stage: %s (%d ms)"%[st[0],Time.get_ticks_msec()-t0])
+        done+=1
+    loading_step="Air traffic"
+    for i in 4:
+        loading_progress=float(done)/float(total)
+        await get_tree().process_frame
+        world.setup_traffic(i)
+        if i==0: apply_quality()
+        done+=1
+    loading_step="Earth globe"
+    loading_progress=float(done)/float(total)
+    await get_tree().process_frame
+    var t1:=Time.get_ticks_msec()
+    globe.setup()
+    print("SkyRealism load stage: Earth globe (%d ms)"%[Time.get_ticks_msec()-t1])
+    done+=2
+    loading_step="Aircraft"
+    loading_progress=float(done)/float(total)
+    await get_tree().process_frame
+    t1=Time.get_ticks_msec()
+    make_jet()
+    print("SkyRealism load stage: Aircraft (%d ms)"%[Time.get_ticks_msec()-t1])
+    done+=1
+    loading_step="Audio"
+    while not radio.all_loaded():
+        loading_progress=minf(.97,(float(done)+radio.loading_fraction()*2.)/float(total))
+        await get_tree().process_frame
+    done+=2
+    loading_progress=1.
+    loading_step="Ready"
+    await get_tree().process_frame
     open_desk()
+    apply_quality()
+    loading=false
+    booted=true
     print("SkyRealism Bay flight deck loaded")
 
+func _apply_render_scale():
+    var vp:=get_viewport()
+    if vp!=null:
+        vp.scaling_3d_scale=clampf(base_scale*adaptive_scale,.45,1.)
+
 func apply_quality():
-    var scale:float=[.72,.85,1.02][quality]
-    var msaa:int=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
-    var shadow:int=[1024,2048,4096][quality]
-    get_viewport().scaling_3d_scale=scale
-    get_viewport().msaa_3d=msaa
-    RenderingServer.directional_shadow_atlas_set_size(shadow,true)
+    var q:Dictionary=QUALITY_SETTINGS[clampi(quality,0,3)]
+    base_scale=float(q.scale)
+    adaptive_scale=1.
+    _apply_render_scale()
+    var vp:=get_viewport()
+    if vp!=null:
+        vp.msaa_3d=int(q.msaa)
+    RenderingServer.directional_shadow_atlas_set_size(int(q.shadow),true)
+    if is_instance_valid(world):
+        if world.env!=null and world.env.sky!=null:
+            world.env.sky.radiance_size=int(q.radiance)
+            world.env.sky.process_mode=Sky.PROCESS_MODE_REALTIME if bool(q.realtime_sky) else Sky.PROCESS_MODE_INCREMENTAL
+        if is_instance_valid(world.sun):
+            world.sun.directional_shadow_max_distance=float(q.shadow_dist)
+        for i in world.traffic.size():
+            world.traffic[i].visible=i<int(q.traffic)
+    if view!=null:
+        view.far=float(q.far)
+    if is_instance_valid(globe):
+        globe.set_quality(int(q.globe),int(q.globe_msaa))
+    Engine.max_fps=target_fps
+
+# Adaptive resolution: lower the 3D render scale when the average frame time is too high.
+func adaptive_step(dt:float):
+    if not adaptive or not in_flight or not booted: return
+    frame_sum+=dt
+    frame_count+=1
+    if frame_count<60: return
+    var avg:=frame_sum/float(frame_count)
+    frame_sum=0.
+    frame_count=0
+    var target:=1./float(target_fps)
+    var changed:=false
+    if avg>target*1.1 and adaptive_scale>.5:
+        adaptive_scale=maxf(.5,adaptive_scale-.07)
+        changed=true
+    elif avg<target*.8 and adaptive_scale<1.:
+        adaptive_scale=minf(1.,adaptive_scale+.04)
+        changed=true
+    if changed:
+        _apply_render_scale()
+
+# Build other fleet models in the idle deck view so switching is instant.
+func prebuild_step():
+    for k in Jet.FLEET.size():
+        if prebuilt.has(k): continue
+        prebuilt[k]=true
+        var default_scheme:String=Jet.FLEET[k][8][0]
+        if is_instance_valid(plane) and plane.kind==k and plane.scheme==default_scheme: return
+        for j in jet_pool:
+            if is_instance_valid(j) and j.kind==k and j.scheme==default_scheme: return
+        var extra=Jet.new()
+        add_child(extra)
+        extra.build(k,0)
+        extra.visible=false
+        jet_pool.append(extra)
+        return
 
 func load_preferences():
     var cfg:=ConfigFile.new()
@@ -74,7 +206,9 @@ func load_preferences():
     mode=clampi(int(cfg.get_value("deck","mode",0)),0,3)
     selected_rate=clampi(int(cfg.get_value("deck","rate",1)),0,3)
     evolving=bool(cfg.get_value("deck","dynamic",false))
-    quality=clampi(int(cfg.get_value("deck","quality",1)),0,2)
+    quality=clampi(int(cfg.get_value("deck","quality",2)),0,3)
+    adaptive=bool(cfg.get_value("deck","adaptive",true))
+    target_fps=30 if int(cfg.get_value("deck","fps",60))==30 else 60
     tilt=bool(cfg.get_value("controls","tilt",false))
     help=bool(cfg.get_value("controls","guides",true))
 
@@ -85,20 +219,26 @@ func save_preferences():
     cfg.set_value("deck","rate",selected_rate)
     cfg.set_value("deck","dynamic",evolving)
     cfg.set_value("deck","quality",quality)
+    cfg.set_value("deck","adaptive",adaptive)
+    cfg.set_value("deck","fps",target_fps)
     cfg.set_value("controls","tilt",tilt)
     cfg.set_value("controls","guides",help)
     cfg.save("user://flight_preferences.cfg")
 
 func make_jet():
-    if is_instance_valid(plane):
-        if airframe==plane.kind and plane.scheme==Jet.FLEET[airframe][8][paint]:
-            plane.visible=true
+    # Aircraft models stay in a pool, so switching never frees and rebuilds a model.
+    var scheme_name:String=Jet.FLEET[airframe][8][paint]
+    for j in jet_pool:
+        if not is_instance_valid(j): continue
+        var hit:bool=j.kind==airframe and j.scheme==scheme_name
+        j.visible=hit
+        if hit:
+            plane=j
             return
-        plane.visible=false
-        plane.queue_free()
     plane=Jet.new()
     add_child(plane)
     plane.build(airframe,paint)
+    jet_pool.append(plane)
 
 func open_desk():
     in_flight=false
@@ -191,12 +331,17 @@ func _physics_process(dt):
     radio.tick(s)
 
 func _process(dt):
+    if not booted:
+        panel.queue_redraw()
+        return
     if halted(): return
     t+=dt
     if not in_flight: s.time=t
     world.tick(s,dt)
     position_camera(dt)
     globe.set_active(in_flight and map_visible and globe_visible and screen=="")
+    adaptive_step(dt)
+    if not in_flight and screen=="desk": prebuild_step()
     panel.queue_redraw()
 
 func position_camera(dt:float):
@@ -319,9 +464,20 @@ func act(key:String):
             s.tell("Ground services x8" if s.services_fast else "Ground services x1",2.)
         "taxi_in": s.start_taxi_in()
         "quality":
-            quality=(quality+1)%3
+            quality=(quality+1)%4
             apply_quality()
             save_preferences()
+            s.tell("Graphics: "+QUALITY_NAMES[quality],2.)
+        "adaptive":
+            adaptive=not adaptive
+            apply_quality()
+            save_preferences()
+            s.tell("Adaptive resolution "+("on" if adaptive else "off"),2.)
+        "fps":
+            target_fps=30 if target_fps==60 else 60
+            Engine.max_fps=target_fps
+            save_preferences()
+            s.tell("FPS target %d"%target_fps,2.)
         "engine":
             if s.ground and (s.speed<3. or (s.gate_mode and s.gate_stage==2)):
                 s.running=not s.running

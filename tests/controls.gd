@@ -37,6 +37,8 @@ func fly():
     root.add_child(scene)
     scene.set_physics_process(false)
     ui=scene.panel
+    while not scene.booted:
+        await process_frame
     await frames()
     await tap("next")
     await tap("paint+")

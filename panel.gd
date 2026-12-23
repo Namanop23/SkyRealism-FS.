@@ -100,6 +100,9 @@ func _draw():
     mid=w*.5
     pad=clampf(w*.034,38.,86.)
     buttons.clear()
+    if not root.booted or root.loading:
+        draw_loading()
+        return
     if not root.in_flight: desk()
     else:
         precipitation()
@@ -117,6 +120,25 @@ func _draw():
             draw_rect(Rect2(0,0,w,h),Color("03101cc7"))
             sheet(page)
 
+func draw_loading():
+    draw_rect(Rect2(0,0,w,h),Color("061421"))
+    draw_circle(Vector2(mid,h*.34),maxf(w,h)*.46,Color("12314a"))
+    draw_rect(Rect2(0,h*.72,w,h*.28),Color("0a1d2e"))
+    icon(Vector2(mid-120,h*.30),42,LIME)
+    label("SkyRealism",mid-68,h*.30,34,WHITE,260,0,true)
+    centre("M E R I D I A N   B A Y",mid,h*.385,16,AQUA,420,true)
+    centre("Preparing your flight",mid,h*.465,30,WHITE,640,true)
+    var bw:=minf(520.,w*.56)
+    var bx:=mid-bw*.5
+    var by:=h*.575
+    box(bx,by,bw,14,Color("11293c"),7,Color("adcde240"))
+    var fill:=clampf(root.loading_progress,0.,1.)
+    if fill>0.01:
+        box(bx,by,maxf(14.,bw*fill),14,LIME,7)
+    centre("%d%%   %s"%[roundi(fill*100.),root.loading_step],mid,by+48,18,MIST,640,false)
+    centre("Scenery, aircraft and audio load in stages. The game stays responsive.",mid,h*.80,14,AQUA,minf(700.,w*.8),false)
+    centre("SkyRealism Bay  0.6",mid,h-40,13,MIST,300,false)
+
 func desk():
     draw_texture_rect(gradient,Rect2(0,0,maxf(w*.595,750.),h),false)
     draw_texture_rect(lower,Rect2(0,h-237,w,237),false)
@@ -125,7 +147,7 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("F S    /    0 4",x+250,55+y,14,AQUA,151)
+    label("F S    /    0 6",x+250,55+y,14,AQUA,151)
     label("M E R I D I A N    B A Y",x,140+y,18,LIME,399,0,true)
     label("Flight deck",x-3,193+y,54,WHITE,421,0,true)
     selector("prev","next","AIRCRAFT    /    %02d  OF  08"%(root.airframe+1),Jet.FLEET[root.airframe][0],x,246+y,cw)
@@ -543,10 +565,20 @@ func sheet(page:String):
     if page=="pause":
         label(Jet.FLEET[s.kind][0]+"   /   "+root.plane.scheme,x+32,y+137,25,WHITE,680,0,true)
         label(Flight.STATES[s.status]+"      •      "+Flight.WEATHERS[s.weather]+"      •      "+clock_text()+"      •      %.1f NM flown"%(s.total_distance/1852.),x+32,y+177,18,MIST)
-        var opts:=[["sound","Sound",not root.radio.muted],["guides","Hints",root.help],["tilt","Tilt control",root.tilt],["help","How to fly",false],["credits","Credits",false],["conditions","Weather & time",false],["quality","Graphics: "+root.QUALITY_NAMES[root.quality],false],["locations","Start location",false]]
+        var opts:=[
+            ["quality","Graphics: "+root.QUALITY_NAMES[root.quality],false],
+            ["adaptive","Adaptive: "+("On" if root.adaptive else "Off"),root.adaptive],
+            ["fps","FPS target: "+str(root.target_fps),false],
+            ["sound","Sound: "+("Off" if root.radio.muted else "On"),not root.radio.muted],
+            ["guides","Hints: "+("On" if root.help else "Off"),root.help],
+            ["tilt","Tilt: "+("On" if root.tilt else "Off"),root.tilt],
+            ["conditions","Weather & time",false],
+            ["locations","Start location",false],
+            ["help","How to fly",false],
+            ["credits","Credits",false]]
         for i in opts.size():
-            button(opts[i][0],opts[i][1],x+31+(i%3)*238,y+222+floori(i/3.)*70,228,60,opts[i][2])
-        label("Tilt calibrates when you resume.",x+31+476,y+394,14,MIST,228)
+            button(opts[i][0],opts[i][1],x+31+(i%4)*176,y+222+floori(i/4.)*58,168,50,opts[i][2],15)
+        label("Tilt calibrates when you resume.",x+31+176*2,y+222+2*58+25,13,MIST,348)
         button("menu","Flight deck",x+31,y+450,347,64)
         button("start","Restart flight",x+390,y+450,347,64)
     elif page=="failed":
@@ -677,7 +709,7 @@ func sheet(page:String):
             label(starts[i][2],ix+120,by+19,12,MIST,122,2,false)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Bay   /   0.5","Original 3D models, airport and Earth globe. For entertainment only."],["Earth map   •   Natural Earth 1:110m; airport data   •   OurAirports","Public domain    /    naturalearthdata.com    /    ourairports.com"],
+            ["SkyRealism Bay   /   0.6","Original 3D models, airport and Earth globe. For entertainment only."],["Earth map   •   Natural Earth 1:110m; airport data   •   OurAirports","Public domain    /    naturalearthdata.com    /    ourairports.com"],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],

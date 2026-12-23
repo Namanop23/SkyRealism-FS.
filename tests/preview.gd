@@ -27,6 +27,9 @@ func tour():
     scene=load("res://main.tscn").instantiate()
     root.add_child(scene)
     scene.set_physics_process(false)
+    if render: await capture("loading")
+    while not scene.booted:
+        await process_frame
     await create_timer(.52).timeout
     await capture("desk")
     scene.act("locations")
@@ -72,6 +75,7 @@ func tour():
     await capture("weather")
     scene.act("back")
     scene.act("pause")
+    await capture("pause")
     scene.act("help")
     await capture("help")
     scene.act("back")

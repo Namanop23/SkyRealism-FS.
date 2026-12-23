@@ -46,6 +46,9 @@ jobs:
           godot --headless --path . --script res://tests/gate.gd 2>&1 | tee /tmp/gate.log
           grep -q "Gate tests completed" /tmp/gate.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/gate.log ; then exit 1; fi
+          PROFILE_FRAMES=12 godot --headless --path . --script res://tests/perf.gd 2>&1 | tee /tmp/perf.log
+          grep -q "PERF done" /tmp/perf.log
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/perf.log ; then exit 1; fi
           godot --headless --path . --script res://tests/preview.gd 2>&1 | tee /tmp/check.log
           grep -q "View tests complete" /tmp/check.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/check.log ; then exit 1; fi

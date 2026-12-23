@@ -90,37 +90,28 @@ func player():
     add_child(obj)
     return obj
 
+const ENGINES=["airbus","boeing","cargo"]
+var queued:={}
+var loading_total:=0
+var loading_done:=0
+
 func ambience(style:int):
-    var sounds:=AudioStreamWAV.new()
-    sounds.mix_rate=16000
-    sounds.format=AudioStreamWAV.FORMAT_16_BITS
-    sounds.loop_mode=AudioStreamWAV.LOOP_FORWARD
-    sounds.loop_end=32000
-    var data:=PackedByteArray()
-    data.resize(sounds.loop_end*2)
-    var v:=0.
-    var rng:=RandomNumberGenerator.new()
-    rng.seed=style+82
-    for n in sounds.loop_end:
-        var t:=TAU*n/sounds.mix_rate
-        var white:=rng.randf_range(-1.,1.)
-        v=lerpf(v,white,.041 if style!=1 else .31)
-        var out:=v
-        if style==0: out=.21*sin(67*t)+.074*sin(134*t)+.026*sin(819*t)+v*.3
-        if style==2: out=.57*v+.118*white
-        if style==3: out=1.05*v+.307*sin(44*t)*exp(-fmod(t,PI)*4)
-        if style==4: out=.11*sin(1420*t)+.055*sin(2840*t)+.035*sin(710*t)+.02*sin(120*t)+v*.18
-        data.encode_s16(n*2,int(clampf(out,-1,1)*32000))
-    sounds.data=data
+    # Pregenerated original loop (see .github/sound/make_ambience.py).
     var obj=player()
-    obj.stream=sounds
+    var path:="res://audio/amb_%d.wav"%style
+    var stream:AudioStreamWAV=load(path) if ResourceLoader.exists(path) else null
+    if stream!=null:
+        stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+        stream.loop_begin=0
+        stream.loop_end=32000
+    else:
+        stream=chime_sound()
+    obj.stream=stream
     obj.volume_db=-65.
     obj.play()
     return obj
 
 func _ready():
-    for key in LINES:
-        samples[key]=load("res://audio/"+key+".ogg")
     engines=player()
     radio=player()
     callout=player()
@@ -130,8 +121,53 @@ func _ready():
     ground=ambience(3)
     whine=ambience(4)
     chime=player()
-    chime.stream=chime_sound()
+    if ResourceLoader.exists("res://audio/chime.wav"):
+        chime.stream=load("res://audio/chime.wav")
+    else:
+        chime.stream=chime_sound()
     chime.volume_db=-9.
+    begin_loading()
+
+func begin_loading():
+    # Load dialogue and engine loops on worker threads so the first frame is not blocked.
+    for key in LINES.keys()+ENGINES:
+        if samples.has(key) or queued.has(key): continue
+        var path:="res://audio/"+String(key)+".ogg"
+        if not ResourceLoader.exists(path): continue
+        var err:=ResourceLoader.load_threaded_request(path)
+        if err==OK or err==ERR_BUSY:
+            queued[key]=path
+            loading_total+=1
+
+func poll_loading():
+    for key in queued.keys():
+        var path:String=queued[key]
+        var st:=ResourceLoader.load_threaded_get_status(path)
+        if st==ResourceLoader.THREAD_LOAD_LOADED:
+            samples[key]=ResourceLoader.load_threaded_get(path)
+            queued.erase(key)
+            loading_done+=1
+        elif st==ResourceLoader.THREAD_LOAD_FAILED or st==ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+            samples[key]=load(path)
+            queued.erase(key)
+            loading_done+=1
+
+func loading_fraction()->float:
+    poll_loading()
+    if loading_total<=0: return 1.
+    return float(loading_done)/float(loading_total)
+
+func all_loaded()->bool:
+    poll_loading()
+    return queued.is_empty()
+
+func _get_sample(key:String):
+    if samples.has(key): return samples[key]
+    var path:="res://audio/"+key+".ogg"
+    if ResourceLoader.exists(path):
+        samples[key]=load(path)
+        return samples[key]
+    return null
 
 func chime_sound():
     var sounds:=AudioStreamWAV.new()
@@ -158,8 +194,8 @@ func silence():
 func launch(engine:String):
     for p in get_children(): p.stream_paused=false
     engines.stop()
-    engines.stream=load("res://audio/"+engine+".ogg")
-    engines.stream.loop=true
+    engines.stream=samples.get(engine,_get_sample(engine))
+    if engines.stream!=null: engines.stream.loop=true
     engines.volume_db=-32.
     engines.play()
     radio.stop()
@@ -207,7 +243,7 @@ func request(s,key:String):
 
 func play_warning(key:String):
     warning=LINES[key]
-    callout.stream=samples[key]
+    callout.stream=_get_sample(key)
     callout.play()
 
 func tick(s):
@@ -281,7 +317,7 @@ func tick(s):
             speaker="BAY TOWER"
         if key in ATC_REPLIES: previous=key
         caption=LINES[key]
-        radio.stream=samples[key]
+        radio.stream=_get_sample(key)
         radio.play()
         if key.begins_with("cabin_"): chime.play()
         due=s.time+radio.stream.get_length()+.31

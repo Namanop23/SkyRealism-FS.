@@ -264,12 +264,14 @@ func rotate_by(dx:float,dy:float):
     rot_y-=dx*.011
     rot_x=clampf(rot_x+dy*.011,-1.15,1.15)
     update_basis()
+    refresh()
 
 func set_route(index:int):
     dest=posmod(index,FEATURED.size())
     dest_data=featured_info(FEATURED[dest])
     rebuild_arc()
     update_labels()
+    refresh()
 
 func set_destination(code:String)->bool:
     var info:=airport_info(code)
@@ -280,6 +282,7 @@ func set_destination(code:String)->bool:
         if String(FEATURED[i].code)==info.code: dest=i
     rebuild_arc()
     update_labels()
+    refresh()
     return true
 
 func rebuild_arc():
@@ -316,10 +319,27 @@ func route_info(kind:int)->Dictionary:
     var minutes:=roundi((nm/tas+28./60.)*60.)
     return {"code":d.code,"name":d.name,"nm":nm,"minutes":minutes,"tas":tas,"airport":d}
 
+# The globe only redraws when the view changes, never every frame.
+func refresh():
+    if viewport!=null and active:
+        viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+
 func set_active(value:bool):
     if active==value: return
     active=value
-    viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+    if active:
+        refresh()
+    else:
+        viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func set_quality(size_px:int,msaa:int):
+    if viewport==null: return
+    var new_size:=Vector2i(size_px,size_px)
+    if viewport.size!=new_size:
+        viewport.size=new_size
+    if viewport.msaa_3d!=msaa:
+        viewport.msaa_3d=msaa
+    refresh()
 
 func texture()->ViewportTexture:
     return viewport.get_texture()
