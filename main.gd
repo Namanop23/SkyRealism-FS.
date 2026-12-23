@@ -10,10 +10,10 @@ const TIMES=["Dawn","Day","Sunset","Night"]
 const QUALITY_NAMES=["Low","Medium","High","Ultra"]
 # scale: 3D render scale, msaa: 0/1/2, radiance: 0=32,1=64,2=128, traffic: visible AI jets.
 const QUALITY_SETTINGS=[
-    {"scale":.58,"msaa":0,"shadow":1024,"radiance":0,"realtime_sky":false,"globe":448,"globe_msaa":0,"traffic":2,"far":21000.,"shadow_dist":170.},
-    {"scale":.72,"msaa":0,"shadow":2048,"radiance":1,"realtime_sky":false,"globe":512,"globe_msaa":0,"traffic":3,"far":26000.,"shadow_dist":210.},
-    {"scale":.86,"msaa":1,"shadow":2048,"radiance":1,"realtime_sky":true,"globe":600,"globe_msaa":1,"traffic":4,"far":29000.,"shadow_dist":236.},
-    {"scale":1.,"msaa":2,"shadow":4096,"radiance":2,"realtime_sky":true,"globe":720,"globe_msaa":2,"traffic":4,"far":34000.,"shadow_dist":280.}
+    {"scale":.58,"msaa":0,"shadow":1024,"radiance":0,"realtime_sky":false,"globe":448,"globe_msaa":0,"traffic":1,"far":21000.,"shadow_dist":170.},
+    {"scale":.72,"msaa":0,"shadow":2048,"radiance":1,"realtime_sky":false,"globe":512,"globe_msaa":0,"traffic":2,"far":26000.,"shadow_dist":210.},
+    {"scale":.86,"msaa":1,"shadow":2048,"radiance":1,"realtime_sky":true,"globe":600,"globe_msaa":1,"traffic":3,"far":29000.,"shadow_dist":236.},
+    {"scale":1.,"msaa":2,"shadow":4096,"radiance":2,"realtime_sky":true,"globe":720,"globe_msaa":2,"traffic":3,"far":34000.,"shadow_dist":280.}
 ]
 var world=World.new()
 var s=Flight.new()

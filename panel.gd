@@ -137,7 +137,7 @@ func draw_loading():
         box(bx,by,maxf(14.,bw*fill),14,LIME,7)
     centre("%d%%   %s"%[roundi(fill*100.),root.loading_step],mid,by+48,18,MIST,640,false)
     centre("Scenery, aircraft and audio load in stages. The game stays responsive.",mid,h*.80,14,AQUA,minf(700.,w*.8),false)
-    centre("SkyRealism Bay  0.7",mid,h-40,13,MIST,300,false)
+    centre("SkyRealism Bay  0.7.1",mid,h-40,13,MIST,300,false)
 
 func desk():
     draw_texture_rect(gradient,Rect2(0,0,maxf(w*.595,750.),h),false)
@@ -709,7 +709,7 @@ func sheet(page:String):
             label(starts[i][2],ix+120,by+19,12,MIST,122,2,false)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Bay   /   0.7","CC0 aircraft and airport models, CC0 PBR textures and Earth globe. For entertainment only."],["Aircraft / airfield models   •   3dassets.dev (CC0); textures   •   Poly Haven (CC0)","Earth map   •   Natural Earth 1:110m; airport data   •   OurAirports","Public domain    /    naturalearthdata.com    /    ourairports.com"],
+            ["SkyRealism Bay   /   0.7.1","CC0 aircraft and airport models, CC0 PBR textures and Earth globe. For entertainment only."],["Aircraft / airfield models   •   3dassets.dev (CC0); textures   •   Poly Haven (CC0)","Earth map   •   Natural Earth 1:110m; airport data   •   OurAirports","Public domain    /    naturalearthdata.com    /    ourairports.com"],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],

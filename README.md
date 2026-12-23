@@ -1,4 +1,4 @@
-# SkyRealism Bay 0.7
+# SkyRealism Bay 0.7.1
 
 SkyRealism Bay is an original offline flight game built in Godot 4.4.1 for ARM64 and x86-64 Android. It runs in landscape and installs as `org.skyrealism.fs.bay` so it can coexist with the first SkyRealism FS prototype. No sign-in, microphone or network connection is needed to play. Every aircraft and feature is free.
 
@@ -37,7 +37,13 @@ The procedural low-poly aircraft and box-built gate vehicles were replaced with 
 * **Ground textures.** Runway, apron, taxiway and grass now use CC0 PBR photo textures from Poly Haven (asphalt_04, concrete, aerial_grass_rock), layered over the existing wear, wet, snow and night lighting logic.
 * **Size and Android fit.** The assets are stored as compact float32 GLB files (about 4 MB per airliner) with no image textures: all colour comes from PBR materials, so the APK stays small and needs no extra texture memory. Godot's 3D import compresses meshes for mobile. `tests/model_preview.gd` renders each imported asset standalone.
 
-**Not done in 0.7:** photoreal satellite terrain, real KSFO/KJFK/EGLL/OMDB airport layouts, a full 3D cockpit and cabin interior, and wide-body aircraft models. There are no free no-login CC0 wide-body or airliner-cockpit models in the catalogs searched. Scaled narrow-body models stand in for wide-body types. No on-device performance test was run.
+### Fixes and checks in 0.7.1
+
+* **Control surfaces.** A rendered close-up review found that the flaps, ailerons, elevator and rudder on the imported models moved the wrong way. The model faces +Z in its own space and is turned 180 degrees, so the tail is at -Z, and the model's `aileron-right` node ends up on the aircraft's left wing. `jet.gd` now sends the flap and aileron trailing edges down, raises the elevator for a pull, and moves the rudder to the commanded side. `tests/parts.gd` measures the movement on the A320/narrow-body and 767F/freighter models: full flaps drop the trailing edge 0.88 m / 1.27 m, roll right raises the right aileron 0.29 m / 0.42 m and drops the left one 0.31 m / 0.45 m, pull raises the elevator 0.24 m / 0.36 m, yaw right moves the rudder 0.37 m / 0.53 m to the right, and the gear is visible only when down with wheels on the ground. `tests/part_check.gd` renders before/after close-ups to `docs/screenshots/parts_*.png`.
+* **Gate equipment on the ground.** The jet bridge asset now keeps its wheels on the ground at the terminal edge (x = -360 m). Only its length stretches so the cab reaches the forward door of each aircraft type. The apron bus and pushback tug sit on the ground; the close-up renders show their wheels on the concrete and the tug ahead of the nose during pushback.
+* **OpenGL performance check.** `tests/perf.gd` ran with the OpenGL renderer (Mesa llvmpipe software rasteriser, 1544x720, 30 frames per sample) on this build and on the previous 0.6 build. Frame time was similar (desk 315 ms vs 341 ms, chase 557 ms vs 584 ms, gate 529 ms vs 557 ms) because the software renderer is limited by pixel fill. Draw calls rose by 30 to 123 per view (each imported model uses 11 materials) and primitives by 2 to 9%. To limit phone cost, parked display aircraft are now limited to 2 stands (was 4) and AI traffic to 1/2/3/3 aircraft per preset (was 2/3/4/4). This removes 66 draw calls and 19k primitives from the chase view, and 99 draw calls and 27k primitives from the cockpit view. No phone was tested; these are relative software-renderer results only.
+
+**Not done in 0.7.1:** photoreal satellite terrain, real KSFO/KJFK/EGLL/OMDB airport layouts, a full 3D cockpit and cabin interior, and wide-body aircraft models. There are no free no-login CC0 wide-body or airliner-cockpit models in the catalogs searched. Scaled narrow-body models stand in for wide-body types. No on-device performance test was run.
 
 ## Loading and stability (0.6)
 

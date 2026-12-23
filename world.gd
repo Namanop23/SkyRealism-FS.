@@ -293,7 +293,7 @@ func terminal(g):
         g.box(Vector3(-387,26,z),Vector3(12,10,26),GLASS)
         for n in 3:
             g.box(Vector3(-280,1.1,z+29+n*4),Vector3(6,2.2,2.5),Color("edc05b"))
-        if j in [-8,-4,4,8]:
+        if j in [-4,4]:
             var jet:=Jet.new()
             add_child(jet)
             jet.build(posmod(j,8),abs(j),false)
@@ -539,14 +539,17 @@ func update_gate(s,dt:float):
     var data:Array=Jet.FLEET[s.kind]
     var L:float=data[1]
     var r:float=data[3]*.5
-    var door_y:float=2.2+r*.72
     var tip_x:float=s.pos.x-L*.5+L*.115
-    var span_scale:float=clampf((tip_x+354.)/26.,.32,2.45)
     if gate_bridge!=null:
+        # The jet bridge asset has its wheels at the base and the cab at its +Z end.
+        # Keep the base on the ground, anchor the rotunda at the terminal (x = -360)
+        # and stretch only the length so the cab reaches the forward door.
+        var near_x:float=-360.
+        var reach:float=lerpf(near_x+Jet.BRIDGE_LENGTH*.4,tip_x,gate_dock)
         gate_bridge.visible=gate_root.visible and active and gate_dock>.002 and ground and at_stand
-        gate_bridge.position=Vector3(-354,door_y-3.3,0)
+        gate_bridge.position=Vector3((near_x+reach)*.5,0.,0.)
         gate_bridge.rotation.y=PI*.5
-        gate_bridge.scale=Vector3(1.,1.,lerpf(.4,span_scale*1.186,gate_dock))
+        gate_bridge.scale=Vector3(1.,1.,maxf(.05,(reach-near_x)/Jet.BRIDGE_LENGTH))
     var at_gate_now:=active and ground and at_stand
     if gate_bus!=null:
         gate_bus.visible=at_gate_now and stage==0

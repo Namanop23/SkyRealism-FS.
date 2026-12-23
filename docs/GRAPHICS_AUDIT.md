@@ -1,4 +1,4 @@
-# Graphics and stability audit (0.6 / 0.7)
+# Graphics and stability audit (0.6 / 0.7 / 0.7.1)
 
 This file records the technical limits found in the code and the blockers that stop a
 full Aerofly FS Global visual overhaul in the current project and build environment.
@@ -64,6 +64,51 @@ full Aerofly FS Global visual overhaul in the current project and build environm
 - Imported eight CC0 airport models (control tower, jet bridge, apron bus, fuel bowser, catering truck, belt loader, pushback tug, ground power unit) and replaced the box-built tower and gate vehicles.
 - Added CC0 Poly Haven PBR photo textures to the runway/taxiway shader, apron concrete shader and grass shader.
 - Parked display aircraft reduced from 13 to 4 stands to keep the imported models inside the mobile triangle budget.
+
+## What changed in 0.7.1
+
+### Control surfaces
+
+A close-up render review of the imported models (now rendered by `tests/part_check.gd` to `partviews` and copied to `docs/screenshots/parts_*.png`) showed that all four control-surface groups moved the wrong way. Cause: the GLB faces +Z in its own space and `jet.gd` turns it 180 degrees, so the tail is at -Z; a positive X rotation lifts a tail-side trailing edge. Also the node named `aileron-right` sits at asset +X, which is the aircraft's left wing after the turn.
+
+- Flaps: trailing edge was raised; now drops (`rotation.x = -flap_amount * 0.52`).
+- Ailerons: signs were swapped left/right; now roll right raises the right-wing aileron and drops the left one.
+- Elevator: pull raised the wrong way; now pull raises the trailing edge (`+stick.y * 0.32`).
+- Rudder: was driven by stick roll with the wrong sign; now follows the rudder input (`sim.yaw`) plus a small roll contribution and moves the trailing edge to the commanded side.
+- Gear: visibility and ground contact were already correct.
+
+Numerical check (`tests/parts.gd`, headless, 0 errors):
+
+| Model | Full flaps TE | Roll right: right / left aileron | Pull elevator TE | Yaw right rudder TE | Gear down lowest point |
+| --- | --- | --- | --- | --- | --- |
+| A320 / narrow-body | -0.88 m | +0.29 m / -0.31 m | +0.24 m | +0.37 m (right) | 0.00 m, visible |
+| 767F / freighter | -1.27 m | +0.42 m / -0.45 m | +0.36 m | +0.53 m (right) | 0.00 m, visible |
+
+Gear legs are hidden when `legs <= 0.045`. The `parts` test also checks the opposite inputs (roll left, push, yaw left).
+
+### Gate ground equipment
+
+The jet bridge asset has its wheels at y = 0 and its cab at its +Z end. The 0.7 placement raised the whole bridge by `door_y - 3.3 m` and stretched it around its centre, so the wheels floated, the terminal end poked into the building and the cab stopped about 27 m short of the aircraft. `world.gd` now keeps the bridge on the ground, anchors the rotunda end at x = -360 m (under the terminal canopy edge) and stretches only the length so the cab meets the forward door `tip_x`. The apron bus and pushback tug already sit with their base at y = 0; the close-up renders confirm their wheels on the concrete. `tests/parts.gd` checks the bridge extends from x = -360.00 m to the door at -299.49 m (A320), with all three assets' lowest vertex at y = 0.000 m.
+
+### OpenGL performance measurement
+
+`tests/perf.gd` with the OpenGL renderer (`--rendering-driver opengl3`), 1544x720, `PROFILE_FRAMES=30`, `SOAK_SECONDS=0`, Mesa llvmpipe software rasteriser. The same test was run on the 0.6 source (procedural aircraft). Averages in ms per frame; draw calls and primitives are from the same frame sample.
+
+| Screen | 0.6 ms / draw / prim | 0.7.0 (4 parked, traffic 2/3/4/4) ms / draw / prim | 0.7.1 (2 parked, traffic 1/2/3/3) ms / draw / prim |
+| --- | --- | --- | --- |
+| Desk | 340.90 / 104 / 158,719 | 324.46 / 138 / 165,497 | 314.54 / 138 / 165,497 |
+| Cruise chase | 584.12 / 146 / 204,877 | 566.21 / 311 / 230,107 | 557.03 / 245 / 211,263 |
+| Cockpit | 518.39 / 240 / 181,527 | 517.65 / 430 / 209,795 | 516.69 / 331 / 183,157 |
+| Engine view | 265.01 / 115 / 120,667 | 233.72 / 129 / 116,753 | 239.45 / 129 / 116,753 |
+| Gate | 557.33 / 202 / 238,051 | 529.27 / 308 / 262,325 | 529.32 / 325 / 260,527 |
+| Low preset | 168.74 / 195 / 229,155 | 148.32 / 341 / 229,697 | 144.16 / 275 / 210,853 |
+| Medium preset | 174.93 / 154 / 206,553 | 176.35 / 315 / 227,383 | 170.77 / 249 / 208,539 |
+| High preset | 580.90 / 151 / 208,941 | 542.36 / 346 / 238,761 | 550.67 / 247 / 212,123 |
+| Ultra preset | 718.79 / 153 / 202,661 | 741.66 / 287 / 225,345 | 696.05 / 221 / 208,093 |
+
+Reading the table: llvmpipe is CPU fill-rate bound, so frame time is nearly unchanged (the spread between runs is noise of a few percent). The real cost of the imported models shows in draw calls (+30 to +123 per view because each model uses 11 materials instead of one vertex-colour mesh) and primitives (+2% to +9% in the measured cameras). Reducing parked aircraft from 4 to 2 and traffic from 2/3/4/4 to 1/2/3/3 cut the chase view from 311 to 245 draw calls and 230k to 211k primitives, and the cockpit view from 430 to 331 draw calls and 210k to 183k primitives. CI runs `tests/parts.gd` after the gate test.
+
+Not measured: real phone GPU frame time, heat and battery. Those need a physical device.
 
 ## Remaining blockers for Aerofly-level visuals
 

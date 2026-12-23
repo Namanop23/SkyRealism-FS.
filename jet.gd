@@ -4,6 +4,7 @@ const Geo=preload("res://geometry.gd")
 # Generated mesh is used only as a fallback when an asset file is missing.
 const ASSET_MODELS={0:"narrowbody",1:"narrowbody",2:"narrowbody",3:"narrowbody",4:"narrowbody",5:"narrowbody",6:"freighter",7:"freighter"}
 const ASSET_LENGTH={"narrowbody":39.386,"freighter":37.288}
+const BRIDGE_LENGTH:=21.91
 static var asset_scenes:={}
 # Approximate airframe proportions in metres, followed by gameplay tuning.
 # name, length, span, diameter, engine radius, flight mass, wing area, total thrust kN, schemes, sound
@@ -579,12 +580,17 @@ func make_asset_material(mat_name:String,src:Material)->StandardMaterial3D:
     return m
 
 func animate_asset(dt:float,sim):
-    for n in asset_flaps: n.rotation.x=sim.flap_amount*.52
+    # The model faces +Z in its own space and is turned 180 degrees, so the tail is at -Z.
+    # A positive X rotation lifts a tail-side trailing edge. Send the flaps down (-X).
+    for n in asset_flaps: n.rotation.x=-sim.flap_amount*.52
+    # Node names use the model viewer's left and right. After the 180 degree turn
+    # "aileron-right" is on the left wing. Roll right raises the right wing aileron and drops the left one.
     for n in asset_ailerons:
-        var signum:=1. if String(n.name).ends_with("right") else -1.
-        n.rotation.x=signum*sim.stick.x*.32
-    if asset_elevator!=null: asset_elevator.rotation.x=-sim.stick.y*.32
-    if asset_rudder!=null: asset_rudder.rotation.y=-sim.stick.x*.22
+        var dir:=1. if String(n.name).ends_with("left") else -1.
+        n.rotation.x=dir*sim.stick.x*.32
+    # Pull (stick.y > 0) raises the elevator trailing edge. Yaw right moves the rudder trailing edge right.
+    if asset_elevator!=null: asset_elevator.rotation.x=sim.stick.y*.32
+    if asset_rudder!=null: asset_rudder.rotation.y=clampf(sim.yaw+sim.stick.x*.35,-1.,1.)*.26
     for n in asset_gear: n.visible=sim.legs>.045
     var power:=2.8 if sim.beacon else .12
     for m in asset_nav: m.emission_energy_multiplier=power
