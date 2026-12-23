@@ -104,6 +104,13 @@ func tour():
     scene.open_desk()
     scene.real_time=true
     await capture("departure")
+    scene.start()
+    scene.act("journey")
+    scene.act("journey")
+    for tick in 840: scene.s.physics(.25)
+    await capture("service")
+    scene.act("finish_service")
+    if scene.s.trip.phase!=scene.Journey.READY: push_error("Service control")
     scene.real_time=false
     scene.start()
     scene.act("hud")

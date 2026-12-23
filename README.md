@@ -1,12 +1,13 @@
-# SkyRealism Turbine 0.9.0
+# SkyRealism Apron 0.10.0
 
-An offline Android flight game built on SkyRealism Turbine 0.8.0 in Godot 4.4.1. All eight aircraft, routes and camera modes are free. The app runs in landscape on ARM64 and x86-64. The Android ID `org.skyrealism.fs.bay.motion` keeps this build separate from 0.8.0, Horizon and Bay. Its settings start fresh. Keep your previous installation to retain its settings.
+An offline Android flight game built on the Motion branch of SkyRealism 0.9.0 in Godot 4.4.1. All eight aircraft, routes and camera modes are free. The app runs in landscape on ARM64 and x86-64. This build has a separate Android ID, `org.skyrealism.fs.bay.apron`. It starts with fresh settings. You can keep your previous installation.
 
 ## What changed
 
-The 3D blade mesh stays visible during early startup. Its leading edges broaden with shaft speed and fade into a curved, moving envelope. The engine simulation integrates unwrapped rotation. Where displaying the literal rotation would cause a wagon-wheel effect, the renderer limits the apparent travel of repeating features per frame. The gauges, exposure, and unmodified 0.8 audio mix use simulated shaft speed. Switch between Intake, Exhaust and Cockpit in Engine test. Use Hide HUD for a clear view.
-
-The flight deck now includes speed and altitude tapes, a moving compass and separate N1 and N2 indicators for each engine. Tap a live instrument to enlarge it and tap it again to close. The cockpit also has a local clock, timer, landing gear and brake lights. Instrument indications are simplified gameplay information.
+* The aircraft have smooth fuselage sections, fitted cockpit glazing, curved doors and cabin windows, reshaped fins, swept airfoils and wing tips. The original engine mix and fan motion from Motion are retained.
+* The cockpit now includes two pilot positions, a centre pedestal, adjustable viewing direction, moving pilot controls and instrument lighting. Drag in an empty area of the cockpit to look around. Use **Recenter** to look forward. Tap a live display to enlarge it and tap again to return.
+* Updated apron lighting, jet bridge, fuel and baggage equipment, structural trusses, safety markings, weathered pavement and contact shadows surround the aircraft. The terrain and skies are generated on the device.
+* In **Gate to gate**, leave **Ground time** at **1×** for extended service and staggered engine starts. For the A320, ground service takes about 19 minutes 29 seconds. **Finish service** completes the current load or unload without advancing the rest of the clock. **Quick** uses the shorter ground timings. Neither option compresses the distance flown.
 
 ## Try the engines
 
@@ -15,7 +16,7 @@ The flight deck now includes speed and altitude tapes, a moving compass and sepa
 3. Select **Full thrust** or move **THR**. Switch between **Intake**, **Exhaust** and **Cockpit** to compare the sound. Tap **Idle**, then **Shut down** and wait for the fans to stop.
 4. **Take off** releases the brakes and returns to Chase once the engines are ready. **Flight deck** exits the test. During flight, tap the camera name and choose **Intake** or **Exhaust** at any time.
 
-The fan, spinner, live engine gauges and mix use the same shaft simulation. Low speeds show twisted individual blades. At higher speeds an averaged rotating surface and shutter-integrated spiral reduce strobing. Staggered starts, coast-down, moving reverse sleeves, model-specific pitch, sound attenuation through the cockpit walls and Doppler shifts in stationary cameras are simulated. Timings are condensed for play. Profiles and RPM are illustrative, not aircraft specifications.
+The fan, spinner, live engine gauges and mix use the same shaft simulation. Low speeds show twisted individual blades. At higher speeds an averaged rotating surface and shutter-integrated spiral reduce strobing. Staggered starts, coast-down, moving reverse sleeves, model-specific pitch, sound attenuation through the cockpit walls and Doppler shifts in stationary cameras are simulated. Engine test and Quick mode use shortened startup times. Profiles and RPM are illustrative, not aircraft specifications.
 
 ## Your first gate flight
 
@@ -47,23 +48,31 @@ The 3D setting is a fictional coastal airport with one runway, a terminal, taxiw
 
 The point-mass flight model uses approximate mass, wing area, thrust, spool-up, air density, angle of attack, lift, drag, bank, ground friction and wind. Controls include stabilization and game assists. The cockpit uses shared Airbus and Boeing layouts with model-specific geometry, palette and engine count. Some panel details are decorative. Scenery, traffic, weather, boarding and aircraft systems are simplified.
 
-Gate flights use great-circle distances between published airport reference points at [Newark](https://www.airnav.com/airport/KEWR), [JFK](https://www.airnav.com/airport/KJFK) and [Philadelphia](https://www.airnav.com/airport/PHL). The local runway axis follows the route. Airport layouts use a common fictional runway and terminal, and en-route land is procedural. The elapsed flight depends on simulated speed and wind. Boarding and servicing are condensed. The clock rate changes the sun and sky independently of the physics. For entertainment only. This game is unsuitable for flight training, real navigation or operational decisions.
+Gate flights use great-circle distances between published airport reference points at [Newark](https://www.airnav.com/airport/KEWR), [JFK](https://www.airnav.com/airport/KJFK) and [Philadelphia](https://www.airnav.com/airport/PHL). The local runway axis follows the route. Airport layouts use a common fictional runway and terminal, and en-route land is procedural. The elapsed flight depends on simulated speed and wind. Service durations are estimates based on passenger count, baggage, fuel and crew capacity. In 1× mode they advance with the simulation clock. Pausing the game pauses the simulation. The clock rate changes the sun and sky independently of the physics. For entertainment only. This game is unsuitable for flight training, real navigation or operational decisions.
+
+### Scale and references
+
+The simulation uses metres, seconds and kilograms. The common playable runway is 3,300 m long and the parallel taxiway is 32 m wide. Direction, terminal placement, obstacles, flight paths and procedures are designed for gameplay. Actual airline schedules will differ.
+
+The overall dimensions use approximate manufacturer figures. Individual components and configurations are interpreted for the game. Reference material includes Airbus documents for the [A320](https://www.airbus.com/sites/default/files/2023-05/Airbus-techdata-AC-A320_0523.pdf#page=44), [A350](https://www.aircraft.airbus.com/sites/g/files/jlcbta126/files/2021-08/airbus-fast62-october2018.pdf#page=37) and [A380](https://www.aircraft.airbus.com/sites/default/files/2025-12/AC_A380_20251201.pdf#page=34) and Boeing information on the [737](https://www.boeing.com/Commercial/737ng), [747](https://www.boeing.com/content/dam/boeing/boeingdotcom/company/about_bca/startup/pdf/historical/747-400-passenger.pdf#page=3), [767F](https://www.boeing.com/Commercial/freighters), [777](https://www.boeing.com/Commercial/777) and [787](https://www.boeing.com/Commercial/787).
 
 ## Build and verify
 
-Open `project.godot` in Godot 4.4.1 or use the Android APK workflow on `feature/skyrealism-motion`. The workflow imports and tests the game, exports a debug APK and verifies its signature before the Android emulator check. The **SkyRealism-Android** artifact contains **SkyRealism.apk**. **FlightViews** and **TurbineMovie** contain game renders. CI uses temporary debug keys. Future builds with a different key cannot replace this installation in place. A local export can use your own stable signing key. Never commit a private signing key.
+Open `project.godot` in Godot 4.4.1 or use the Android APK workflow on `feature/skyrealism-apron`. The workflow imports and tests the game, exports a debug APK and verifies its signature before the Android emulator check. The **SkyRealism-Android** artifact contains **SkyRealism.apk**. **FlightViews** and **TurbineMovie** contain game renders. CI uses temporary debug keys. Future builds with a different key cannot replace this installation in place. A local export can use your own stable signing key. Never commit a private signing key.
 
 ```sh
 godot --headless --editor --import --path .
 godot --headless --path . --script res://tests/physics.gd
+godot --headless --path . --script res://tests/scale.gd
 godot --headless --path . --script res://tests/route.gd
+GATE_TIMING=1 godot --headless --path . --script res://tests/route.gd
 godot --headless --path . --script res://tests/controls.gd
 godot --headless --path . --script res://tests/engines.gd
 godot --headless --path . --script res://tests/motion.gd
 godot --headless --path . --script res://tests/preview.gd
 ```
 
-The physics suite runs 96 scenarios covering takeoff and automated landing for every aircraft in each weather preset. The controls suite sends touch events through the interface and tests a full departure plus a separate landing. The route suite checks 16 complete assisted journeys, including stops, terrain clearance, distance continuity, arrival and shutdown. The engine suite checks spool timing, camera selection, audio changes, shutdown, reverse and touchdown for each aircraft. Rendering tests exercise the cameras and panels. Run the tests with a clean user data directory.
+The physics suite runs 96 scenarios covering takeoff and automated landing for every aircraft in each weather preset. The controls suite sends touch events through the interface and tests a full departure plus a separate landing. The scale tests measure the main meshes against their configured dimensions and check the clock, loading, weight, fuel, pushback and engine start. The route suite checks 16 complete assisted journeys in each ground timing mode, including stops, terrain clearance, distance continuity, arrival and shutdown. The engine suite checks spool timing, camera selection, audio changes, shutdown, reverse and touchdown for each aircraft. Rendering tests exercise the cameras and panels. Run the tests with a clean user data directory.
 
 ## Audio, engine and licenses
 

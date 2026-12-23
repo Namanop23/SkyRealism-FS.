@@ -49,9 +49,12 @@ void fragment(){
     ALBEDO=mix(rgb*.85,pane,amount)*ao;
     float roof=step(.5,n.y);
     float vents=step(.57,hash(floor(p.xz/vec2(5.,10.))));
-    ALBEDO*=1.-roof*(.122+.142*vents);
+    vec2 deck=fract(p.xz/vec2(14.,8.));
+    float rooflight=step(.09,deck.x)*step(deck.x,.51)*step(.35,deck.y)*step(deck.y,.63);
+    ALBEDO*=1.-roof*(.122+.142*vents+.208*rooflight);
     ROUGHNESS=mix(.77,.147,amount);
     METALLIC=amount*.21;
     EMISSION=sky*amount*(.104+.136*seed+fres*.51+.189*terminal)*(.6+.4*smoothstep(-.16,.066,r.y))+
         night*wall*mix(glass*step(.59-.27*terminal,tint)*tint*(.63+.47*room),.11,farfade)*mix(vec3(1.,.68,.31),vec3(.76,.885,1.),step(.83,tint));
+    EMISSION*=1.-.39*night*(1.-terminal);
 }

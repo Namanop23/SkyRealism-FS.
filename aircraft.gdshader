@@ -47,11 +47,18 @@ vec3 tail(vec3 base,vec2 uv){
         col=mix(col,vec3(.98,.235,.108),band(wave,.18,.45));
         col=mix(col,wine,band(wave,.067,.189));
         col=mix(col,gold,band(wave,.426,.457));
-    }else if(scheme==15){
+    }else if(scheme==16){
         float uae=u-.365*h+.22*h*h;
         col=mix(vec3(.797,.045,.106),ivory,smoothstep(.171,.191,uae));
         col=mix(col,vec3(.023,.45,.274),band(uae,.19,.426));
         col=mix(col,vec3(.041,.053,.07),band(uae,.669,.928));
+    }else if(scheme==14){
+        float drift=h-.47*u+.268*u*u;
+        col=mix(vec3(.049,.097,.175),gold,band(drift,.162,.294));
+        col=mix(col,ivory,band(drift,.312,.34));
+        col=mix(col,vec3(.66,.108,.127),band(drift,.346,.374));
+    }else if(scheme==15){
+        col=mix(vec3(.025,.227,.578),vec3(.073,.684,.848),band(u+.82*h,.541,.739));
     }else if(scheme==3 || scheme==5 || scheme==11){
         float ribbon=sweep+.27*cos(3.*u+1.);
         col=mix(base,ivory,smoothstep(.25,.29,ribbon));
@@ -136,7 +143,9 @@ void fragment(){
     paint*=mix(vec3(1.),vec3(.71,.777,.838),shadow);
     float up=smoothstep(-.09,.93,n.y);
     paint*=mix(vec3(.849,.882,.904),vec3(.993,.983,.957),up);
-    ALBEDO=paint*(1.-min(lines,.38))*(1.-dirt);
+    // Keep detail in pearl white finishes as the specular lobe crosses the sun.
+    float pearl=smoothstep(.74,.98,min(paint.r,min(paint.g,paint.b)));
+    ALBEDO=paint*(1.-min(lines,.38))*(1.-dirt)*(1.-pearl*.127);
     AO=1.-min(.83,dirt);
     METALLIC=metallic;
     ROUGHNESS=(dark?.142:(wing?.36:.254))-.077*wet;
@@ -149,6 +158,7 @@ void fragment(){
     float arc=pow(max(0.,dot(r,normalize(vec3(.16,.48,.86)))),24.);
     float coat=(.022+.055*strip+arc*.05+.031*horizon)*(.1+.9*day);
     EMISSION+=sky_rim*coat*(.83+.63*wet);
+    EMISSION+=paint*sky_rim*(.035+.053*fres)*(1.-up)*day;
     if(glazing){
         ALBEDO=paint*.58;
         EMISSION=env*(.067+.33*fres+.092*strip)*(.05+.95*day)+sun_tint*.85*glint;

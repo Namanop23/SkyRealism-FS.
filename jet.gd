@@ -470,9 +470,13 @@ func tail():
                 for m in 4: body.normals[k+m]=norm[m]
         if fine:
             body.oval(Vector3(0,.79*r,L*.353),Vector3(.259*r,.322*r,.087*L),colors[1],24,8)
+            var rim_start:=body.verts.size()
             body.beam(a,b,.048,.041,STEEL)
             body.beam(b,c,.098,.037,colors[1])
             body.beam(d,c,.038,.035,colors[1])
+            # Terminate the metal cap flush with the fin height.
+            for index in range(rim_start,body.verts.size()):
+                body.verts[index].y=minf(body.verts[index].y,high)
         var mid:=Vector3(s*r*.6,r*.67,.327*L)
         var end:=Vector3(s*span*.204,r*1.07,.427*L)
         var te:=Vector3.BACK*L
@@ -569,9 +573,12 @@ func wings(s:float):
         var back:=Vector3(0,-.022,0)
         body.quad(last_rear+back,trailing+back,high+back,last_lead+back,col.darkened(.123),-n)
         if fine:
+            var seam_start:=body.verts.size()
             body.beam(last_lead,high,.035,.028,STEEL)
             if not swept and j>4:
                 body.quad(last_lead.lerp(last_rear,.371)+n*.009,high.lerp(trailing,.371)+n*.009,high.lerp(trailing,.513)+n*.009,last_lead.lerp(last_rear,.513)+n*.009,colors[2],n)
+            for index in range(seam_start,body.verts.size()):
+                body.verts[index].x=clampf(body.verts[index].x,-half,half)
         last_lead=high
         last_rear=trailing
     if kind in [1,5]:

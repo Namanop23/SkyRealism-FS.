@@ -88,6 +88,32 @@ func fuel_truck():
         cable.beam(low,high,.036,.032,CHAR)
     cable.finish(hose)
 
+func suitcase(g,p:Vector3,col:Color):
+    # Curved hard shell with a raised seam, handle, runners and casters.
+    var last:=Vector3.ZERO
+    var center:=p+Vector3.UP*.014
+    for n in 21:
+        var angle:=n*PI*.1
+        var x:=cos(angle)
+        var y:=sin(angle)
+        var edge:=Vector3(signf(x)*pow(absf(x),.38)*.314,signf(y)*pow(absf(y),.38)*.226,0)
+        if n>0:
+            var normal:=(last+edge).normalized()
+            var back:=Vector3.BACK*.373
+            var zip:=Vector3.BACK*.021
+            g.quad(center+last-back,center+edge-back,center+edge+back,center+last+back,col,normal)
+            g.quad(center+last*1.029-zip,center+edge*1.029-zip,center+edge*1.029+zip,center+last*1.029+zip,CHAR,normal)
+            for side in [-1.,1.]:
+                var cap:Vector3=center+side*back
+                g.quad(cap+last,cap+edge,cap,cap,col.darkened(.08),Vector3.BACK*side)
+        last=edge
+    g.box(p+Vector3(0,.264,0),Vector3(.243,.054,.067),CHAR)
+    g.box(p+Vector3(.077,.264,0),Vector3(.046,.055,.113),PEARL)
+    for dz in [-.23,.23]:
+        g.box(p+Vector3(.0,.226,dz),Vector3(.388,.026,.031),col.lightened(.19))
+        for dx in [-.234,.234]:
+            g.box(p+Vector3(dx,-.208,dz),Vector3(.08,.092,.072),CHAR)
+
 func _ready():
     for obj in [link,dock,tug,loader,catering,bowser,hose,support]: add_child(obj)
     fuel_truck()
@@ -144,6 +170,17 @@ func _ready():
     for side in [-1.,1.]:
         g.beam(Vector3(-2.5,-1.21,side),Vector3(.7,-3.,side),.1,.1,STEEL)
         g.beam(Vector3(.7,-1.21,side),Vector3(-2.5,-3.,side),.1,.1,STEEL)
+    for i in 11:
+        g.box(Vector3(-2.896+i*.409,.031,0),Vector3(.019,2.25,2.24),STEEL)
+    for side in [-1.,1.]:
+        for x in [-3.114,1.41]:
+            g.box(Vector3(x,0,1.11*side),Vector3(.106,2.39,.067),CHAR)
+        g.box(Vector3(-.831,.54,1.124*side),Vector3(1.81,.374,.029),TEAL)
+        g.box(Vector3(2.24,-.96,side),Vector3(1.85,.09,.084),GOLD)
+        for i in 5:
+            g.box(Vector3(1.37+i*.4,-.43,side),Vector3(.062,.998,.042),STEEL)
+        g.box(Vector3(2.24,.056,side),Vector3(1.85,.076,.061),GOLD)
+    g.box(Vector3(2.331,-1.,0),Vector3(1.977,.082,2.),CHAR)
     g.finish(lift)
     vehicle(loader,false,false)
     g=Geo.new()
@@ -154,14 +191,21 @@ func _ready():
         var box_x:float=-6.4-i*2.9
         g.box(Vector3(box_x,.58,0),Vector3(2.66,.25,1.86),STEEL)
         for side in [-1.,1.]:
-            g.box(Vector3(box_x,.279,side*.844),Vector3(1.9,.53,.18),CHAR)
+            for x in [-.901,.901]:
+                g.oval(Vector3(box_x+x,.27,side*.811),Vector3(.254,.254,.113),CHAR,10,4)
+                g.oval(Vector3(box_x+x,.27,side*.89),Vector3(.135,.135,.061),STEEL,10,4)
+            for x in [-1.28,1.28]:
+                g.box(Vector3(box_x+x,.919,side*.927),Vector3(.064,.69,.069),STEEL)
+                g.box(Vector3(box_x+x,1.12,0),Vector3(.048,.046,1.891),STEEL)
+            g.box(Vector3(box_x,.842,.923*side),Vector3(2.656,.329,.039),TEAL)
+            g.box(Vector3(box_x,1.275,.923*side),Vector3(2.66,.049,.053),STEEL)
+        g.box(Vector3(box_x+1.477,.41,0),Vector3(.53,.075,.11),CHAR)
         for j in 6:
-            g.box(Vector3(box_x-.82+(j%3)*.82,.93,(-.46 if j<3 else .46)),Vector3(.69,.52,.84),[CHAR,TEAL,GOLD,STEEL,Color("a93e47")][(j+i)%5])
+            suitcase(g,Vector3(box_x-.82+(j%3)*.82,.966,(-.46 if j<3 else .46)),[CHAR,TEAL,Color("72523c"),STEEL,Color("7a3546")][(j+i)%5])
     g.finish(loader)
     for n in 4:
         g=Geo.new()
-        g.box(Vector3.ZERO,Vector3(.62,.47,.73),[TEAL,CHAR,Color("bf4751"),GOLD][n])
-        g.box(Vector3(0,.23,0),Vector3(.068,.09,.83),STEEL)
+        suitcase(g,Vector3.ZERO,[TEAL,CHAR,Color("893644"),Color("824837")][n])
         cases.append(g.finish(loader))
     for n in 4:
         var van:=Node3D.new()
@@ -221,6 +265,7 @@ func tick(s,plane,clock:float):
             var f:=fposmod((trip.bag_progress*trip.bag_count*.25 if trip.realtime else clock*.25)+i*.25,1.)
             if phase==Trip.EXIT and not trip.realtime: f=1.-f
             cases[i].position=Vector3(-5.+6.92*f,1.14+f*1.92,0)
+            cases[i].rotation.z=.268
     tug.visible=active and phase in [Trip.READY,Trip.PUSH,Trip.RELEASE]
     if tug.visible:
         var forward:=Vector3(sin(s.hdg),0.,-cos(s.hdg))

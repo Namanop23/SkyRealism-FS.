@@ -44,9 +44,15 @@ jobs:
           godot --headless --editor --import --path . 
           export XDG_DATA_HOME="$RUNNER_TEMP/testdata"
           set -eo pipefail
+          timeout 120 godot --headless --path . --script res://tests/scale.gd 2>&1 | tee /tmp/scale.log
+          grep -q 'Scale checks 248 failures 0' /tmp/scale.log
+          if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error|^ERROR:' /tmp/scale.log ; then exit 1; fi
           if test -f tests/route.gd; then
             timeout 180 godot --headless --path . --script res://tests/route.gd 2>&1 | tee /tmp/gates.log
             grep -q 'Gate routes 16 failures 0' /tmp/gates.log
+            GATE_TIMING=1 timeout 180 godot --headless --path . --script res://tests/route.gd 2>&1 | tee /tmp/gates-timed.log
+            grep -q 'Gate routes 16 failures 0' /tmp/gates-timed.log
+            if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error|^ERROR:' /tmp/gates*.log ; then exit 1; fi
           fi
           godot --headless --path . --script res://tests/physics.gd 2>&1 | tee /tmp/physics.log
           grep -q "Scenarios 96 failures 0" /tmp/physics.log
@@ -133,7 +139,7 @@ jobs:
           python3 -m pip install -q --target /tmp/movie-tools imageio-ffmpeg==0.6.0
           ffmpeg=$(PYTHONPATH=/tmp/movie-tools python3 -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
           godot --headless --editor --import --path .
-          xvfb-run -a -s '-screen 0 1280x720x24' godot --display-driver x11 --rendering-method gl_compatibility --resolution 960x540 --disable-vsync --write-movie /tmp/runup.avi --fixed-fps 60 --path . --script res://tests/demo.gd 2>&1 | tee /tmp/demo.log
+          xvfb-run -a -s '-screen 0 1280x720x24' godot --display-driver x11 --rendering-method gl_compatibility --resolution 1152x648 --disable-vsync --write-movie /tmp/runup.avi --fixed-fps 30 --path . --script res://tests/demo.gd 2>&1 | tee /tmp/demo.log
           grep -q 'Engine recording complete' /tmp/demo.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' /tmp/demo.log ; then exit 1; fi
           "$ffmpeg" -loglevel error -y -i /tmp/runup.avi -map 0:v:0 -map 0:a:0 -pix_fmt yuv420p -c:v libx264 -crf 15 -preset fast -c:a aac -b:a 224k -movflags +faststart /tmp/turbine.mp4
@@ -237,7 +243,7 @@ jobs:
           sleep 7
           adb exec-out screencap -p > screens/thrust.png
           adb shell input tap 879 105
-          sleep 7
+          sleep 10
           adb exec-out screencap -p > screens/flightdeck.png
           adb shell input tap 725 104
           sleep 4
