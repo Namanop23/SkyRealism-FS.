@@ -36,6 +36,8 @@ func advance(n:int):
         scene._physics_process(1./60)
 
 func run():
+    var prefs:="user://flight_preferences.cfg"
+    if FileAccess.file_exists(prefs): DirAccess.remove_absolute(ProjectSettings.globalize_path(prefs))
     scene=load("res://main.tscn").instantiate()
     root.add_child(scene)
     scene.set_physics_process(false)

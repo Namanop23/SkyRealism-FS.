@@ -17,6 +17,8 @@ func capture(key:String):
     print("View: ",key)
 
 func tour():
+    var prefs:="user://flight_preferences.cfg"
+    if FileAccess.file_exists(prefs): DirAccess.remove_absolute(ProjectSettings.globalize_path(prefs))
     render=DisplayServer.get_name()!="headless"
     out=OS.get_environment("RUNNER_TEMP")+"/views"
     if render:
