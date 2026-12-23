@@ -82,6 +82,10 @@ func tour():
     scene.s.weather=1
     scene.world.tick(scene.s,0.)
     await capture("exterior")
+    scene.orbit=Vector2(-2.73,.071)
+    await capture("nose")
+    scene.orbit=Vector2(-1.701,.101)
+    await capture("profile")
     scene.act("view1")
     await capture("cockpit")
     for i in 3:
