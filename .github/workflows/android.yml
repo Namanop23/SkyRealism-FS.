@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, flight-deck, realism-overhaul, development]
+    branches: [main, flight-deck, realism-overhaul, development, feature/skyrealism-comparison]
   workflow_dispatch:
 permissions:
   contents: read
@@ -94,6 +94,10 @@ jobs:
           fi
           xvfb-run -a -s '-screen 0 1600x900x24' godot --display-driver x11 --rendering-method "$method" --audio-driver Dummy --path . --script res://tests/preview.gd 2>&1 | tee /tmp/view.log
           grep -q "View tests complete" /tmp/view.log
+          if [[ "$GITHUB_REF" == refs/heads/feature/skyrealism-comparison ]] ; then
+            xvfb-run -a -s '-screen 0 1600x900x24' godot --display-driver x11 --rendering-method "$method" --audio-driver Dummy --path . --script res://tests/compare.gd 2>&1 | tee -a /tmp/view.log
+            grep -q "Comparisons complete" /tmp/view.log
+          fi
           if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' /tmp/view.log ; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -102,7 +106,7 @@ jobs:
           path: ${{ runner.temp }}/views
           if-no-files-found: warn
   android-check:
-    if: github.ref == 'refs/heads/flight-deck'
+    if: github.ref == 'refs/heads/flight-deck' || github.ref == 'refs/heads/feature/skyrealism-comparison'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     needs: build
@@ -150,6 +154,7 @@ jobs:
           adb shell input keyevent 82
           adb install -r SkyRealism.apk
           package=org.skyrealism.fs.bay
+          if [[ "$GITHUB_REF" == refs/heads/feature/skyrealism-comparison ]] ; then package=org.skyrealism.fs.compare ; fi
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
           sleep 12
           adb logcat -c
