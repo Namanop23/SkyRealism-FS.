@@ -147,7 +147,7 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("F S    /    0 6",x+250,55+y,14,AQUA,151)
+    label("COMPARE   /   0.6.1",x+250,55+y,14,AQUA,151)
     label("M E R I D I A N    B A Y",x,140+y,18,LIME,399,0,true)
     label("Flight deck",x-3,193+y,54,WHITE,421,0,true)
     selector("prev","next","AIRCRAFT    /    %02d  OF  08"%(root.airframe+1),Jet.FLEET[root.airframe][0],x,246+y,cw)
@@ -216,15 +216,16 @@ func precipitation():
     for n in (197 if s.weather==3 else 117):
         var d:float=.4+fmod(n*.674,1.)
         var y:=fposmod(n*173.47+t*d*(103. if flakes else 927.),h+39.)-26.
+        if s.camera==1 and (root.deck.zoomed or y>h*clampf(.43+root.deck.eye_pan.y*.8,0.,1.)):continue
         var x:=fposmod(n*371.6-t*(53. if flakes else 263.)+cos(n*38.+t)*9.,w)
         if flakes: draw_circle(Vector2(x,y),1.95*d,Color(1.,1.,1.,.42))
         else: line(Vector2(x,y),Vector2(x-5*d,y+23*d),Color(.81,.93,1.,.256),1.24)
-    if s.camera==1 and not flakes:
-        var pivot:=Vector2(mid-281,h-300)
+    if s.camera==1 and not flakes and not root.deck.zoomed and root.deck.eye_pan.length()<.27:
+        var pivot:=Vector2(mid-281,h*.423)
         var ang:float=-1.2+.883*sin(t*4.87) if s.wipers else -.17
         var b:=Vector2.from_angle(ang)
         for n in 61:
-            var p:=Vector2(mid-410+fmod(n*137.9,811.),fposmod(n*79.14+t*17,h-304))
+            var p:=Vector2(mid-410+fmod(n*137.9,811.),fposmod(n*79.14+t*17,h*.425))
             if s.wipers and p.distance_to(pivot)<440 and p.x>mid-423: continue
             draw_circle(p,2.55,Color("96b7cb88"))
             draw_arc(p,2.15,-PI*.93,-PI*.22,7,WHITE,1.,true)
@@ -333,101 +334,12 @@ func window_frame():
             draw_arc(p-Vector2(sign_x*430,0),506.-n,(-.83 if sign_x==1 else PI-.83),(.83 if sign_x==1 else PI+.83),64,c,26.,true)
 
 func cockpit():
-    var y:=h-324.
-    var steel:=Color("414e5e")
-    var edge:=Color("18232e")
-    for d in [-1,1]:
-        var x:float=mid+d*.356*w
-        poly([Vector2(x-d*128,0),Vector2(x-d*72,0),Vector2(x+d*70,y+65),Vector2(x+d*19,y+65)],edge)
-        poly([Vector2(x-d*125,0),Vector2(x-d*109,0),Vector2(x+d*31,y+65),Vector2(x+d*18,y+65)],steel)
-        var end:float=mid+d*w*.5
-        poly([Vector2(end,y-29),Vector2(x+d*16,y+18),Vector2(x,y+68),Vector2(end,h)],edge)
-    poly([Vector2(0,y+64),Vector2(mid-429,y+6),Vector2(mid+429,y+6),Vector2(w,y+64),Vector2(w,h),Vector2(0,h)],Color("192330"))
-    box(mid-431,y+5,862,320,Color("293746"),35)
-    box(mid-464,y,928,65,Color("0c151f"),22,Color("526476"))
-    var settings:=[["SPD","%03d"%s.spd_sel],["HDG","%03d"%s.hdg_sel],["ALT","%05d"%s.alt_sel],["V/S","%+04d"%roundi(s.vz*196.85)]]
-    for i in 4:
-        var x:=mid-301.+i*155.
-        box(x,y+10,113,44,Color("182332"),4)
-        label(settings[i][0],x+6,y+22,11,MIST)
-        label(settings[i][1],x+7,y+37,19,AMBER,94,2,true)
-        draw_circle(Vector2(x+132,y+33),14,steel)
-        draw_circle(Vector2(x+132,y+32),9,Color("8291a1"))
-        line(Vector2(x+132,y+32),Vector2(x+137,y+25),WHITE,2)
-    for i in [-1,1]:
-        var x:float=mid+i*384
-        for j in 4:
-            draw_circle(Vector2(x-36+j*24,y+36),9,steel)
-            line(Vector2(x-36+j*24,y+36),Vector2(x-39+j*24,y+29),WHITE,1.4)
-        centre("LIGHTS" if i==-1 else "RADIO",x,y+16,11,MIST)
-    for i in 3:
-        var x:=mid-303.+i*207
-        box(x-5,y+74,200,163,Color("0e1721"),8,Color("657488"))
-        box(x+2,y+82,186,145,Color("030a10"),3)
-        for j in 6:
-            draw_circle(Vector2(x-1,y+95+19*j),1.45,MIST)
-        if i==0:
-            var p:=Vector2(x+95,y+155)
-            var r:=62.
-            draw_circle(p,r,Color("2377ac"))
-            var angle:float=s.bank
-            var off:=asin(clampf(s.pitch*2.32,-.91,.91))
-            var arc:=PackedVector2Array()
-            for j in 33: arc.append(p+Vector2.from_angle(angle+off+(PI-2.*off)*j/32.)*r)
-            draw_colored_polygon(arc,Color("9a5433"))
-            line(arc[0],arc[32],WHITE,1.8)
-            for j in range(-3,4):
-                var mark:=Vector2(0,sin(off)*r+j*11.).rotated(angle)
-                var dx:=Vector2(14 if j%2==0 else 7,0).rotated(angle)
-                if mark.length()<53: line(p+mark-dx,p+mark+dx,WHITE,1.27)
-            for d in [-1,1]:
-                line(p+Vector2(9*d,0),p+Vector2(d*36,0),LIME,3.)
-                line(p+Vector2(9*d,0),p+Vector2(d*9,7),LIME,3.)
-                box(x+(5 if d<0 else 144),y+104,40,106,Color("233547ea"),2)
-                for j in 5:
-                    var reading:float=s.speed*1.94384+j*10.-20. if d<0 else s.agl()*3.281+j*100.-200.
-                    if reading>=0:
-                        centre(roundi(reading),p.x+d*69,p.y+42-j*21,14 if j==2 else 10,LIME if j==2 else WHITE,38.,j==2)
-            centre("ILS" if s.ils else ("AP 1" if s.ap else "MAN"),p.x,y+93,12,LIME)
-            centre("GW %.0f t   FUEL %d%%"%[s.mass/1000.,roundi(100.-minf(95.,s.time*(.02+.16*s.power)))],p.x,y+215,11,AQUA,186)
-        if i==1:
-            var p:=Vector2(x+95,y+175)
-            for n in [39,70,88]:
-                draw_arc(p,n,PI*1.05,PI*1.95,45,Color("4d7479"),1.2,true)
-            for j in range(-6,7):
-                var unit:=Vector2.from_angle(-PI*.5+j*.195)
-                line(p+unit*81.,p+unit*88.,WHITE,1.4)
-            line(p,p+Vector2(0,-78),Color("52737b"),1.)
-            var aim:float=wrapf(s.course_to_strip()-s.hdg,-PI,PI)
-            var end:=p+Vector2(sin(aim),-cos(aim))*clampf(s.distance_nm()*16.,15.,64.)
-            end.y=minf(y+215,end.y)
-            line(p,end,Color("e48cff"),2.)
-            draw_circle(end,3.,LIME)
-            poly([p+Vector2(0,-10),p+Vector2(-5,6),p,p+Vector2(5,6)],WHITE)
-            centre("%03d"%roundi(fposmod(rad_to_deg(s.hdg),360.)),p.x,y+103,16,LIME)
-            centre("GS %03d   TAS %03d"%[roundi(s.ground_speed*1.94384),roundi(s.speed*1.94384)],p.x,y+86,10,AQUA,160)
-            centre("RW36     %.1f NM"%s.distance_nm(),p.x,y+215,14,AQUA)
-        if i==2:
-            for j in 2:
-                var p:=Vector2(x+52+85*j,y+139)
-                draw_arc(p,27,-PI*.98,.043,32,GREY,4.,true)
-                draw_arc(p,27,-PI*.98,-PI*.98+PI*float(s.power),32,LIME,4.,true)
-                centre("%02.1f"%(s.power*96.+4. if s.running else 0.),p.x,p.y,16,LIME)
-                centre("N1  •  %d"%(j+1),p.x,p.y-40,11,MIST)
-            label("GEAR",x+15,y+170,13,MIST)
-            label("DOWN" if s.gear else "UP",x+93,y+170,14,LIME)
-            label("FLAPS",x+15,y+190,13,MIST)
-            label(["0","1","2","FULL"][s.flap],x+93,y+190,14,LIME)
-            centre("SPEED BRAKE" if s.spoilers else ("ENG NORMAL" if s.running else "ENG OFF"),x+96,y+214,12,AMBER if s.spoilers else LIME)
-    hit("ap",mid-464,y,928,65)
-    hit("map",mid-98,y+72,200,165)
-    hit("systems",mid+109,y+72,200,165)
-    for j in [-1,1]:
-        var px:float=mid+j*355
-        for n in 4:
-            box(px-15,y+92+n*33,30,18,edge,3,steel)
-            line(Vector2(px-7,y+101+n*33),Vector2(px+7,y+101+n*33),AMBER if n==0 else MIST,1.6)
-        hit("gear" if j==-1 else "flap",px-24,y+86,48,110)
+    if root.screen!="":return
+    root.deck.add_targets(self,root.view)
+    if root.show_hud:
+        var focused:bool=root.deck.zoomed
+        button("centre","Center",w-pad-216,83,100,44,false,16)
+        button("focus","Wide" if focused else "Zoom",w-pad-110,83,110,44,focused,16)
 
 func hud():
     var speed:float=s.speed*1.943844
@@ -544,9 +456,9 @@ func popover(page:String):
             button(row[0]+"+","+",x+339,yy,60,52,false,26)
         centre("Auto land uses the runway 36 approach.",x+210,y+429,16,AQUA,385.)
     elif page=="cam":
-        for i in 6:
+        for i in Flight.VIEWS.size():
             button("view"+str(i),Flight.VIEWS[i],x+16+(i%2)*197,y+78+floori(i/2.)*62.,189,54,s.camera==i)
-        button("hud","Hide controls",x+16,y+264,386,50)
+        button("hud","Hide controls",x+213,y+264,189,54)
     elif page=="atc":
         var choices:=[["clear","Takeoff" if s.ground else "Landing"],["wx","Weather"],["traffic","Traffic"],["ack","Read back"],["around","Go around"],["say","Say again"]]
         for i in 6:
@@ -709,14 +621,16 @@ func sheet(page:String):
             label(starts[i][2],ix+120,by+19,12,MIST,122,2,false)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Bay   /   0.6","Original 3D models, airport and Earth globe. For entertainment only."],["Earth map   •   Natural Earth 1:110m; airport data   •   OurAirports","Public domain    /    naturalearthdata.com    /    ourairports.com"],
+            ["SkyRealism Compare    /    0.6.1","Original playable A320 and flight deck. For entertainment only."],
+            ["Scaled traffic GLBs by amvlab   •   github.com/amvlab/aircraft-models","CC BY 4.0    /    creativecommons.org/licenses/by/4.0/"],
+            ["Relief from USGS via Braden League   •   Ground materials by ambientCG","Adapted Rainier heightmap  /  Public domain   •   Ground037 and Rock023  /  CC0"],["Earth map   •   Natural Earth 1:110m; airport data   •   OurAirports","Public domain    /    naturalearthdata.com    /    ourairports.com"],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Godot Engine   •   godotengine.org/license/","ATC and cabin voices: Piper John and LJSpeech. Names belong to their owners."]]
         for i in entries.size():
-            label(entries[i][0],x+32,y+137+i*67,18,WHITE,700,0,true)
-            label(entries[i][1],x+32,y+163+i*67,16,MIST,700)
+            label(entries[i][0],x+32,y+119+i*55,17,WHITE,700,0,true)
+            label(entries[i][1],x+32,y+142+i*55,15,MIST,700)
 
 func stick_active():
     return "stick" in held.values()
@@ -738,14 +652,20 @@ func press(id:int,p:Vector2):
             if k in ["power","stick","left","right"]: drag(id,p)
             queue_redraw()
             return
-    if root.in_flight and root.screen=="" and root.s.camera==4:
-        held[id]="orbit"
+    if root.in_flight and root.screen=="" and root.s.camera in [1,4]:
+        held[id]="orbit" if root.s.camera==4 else "look"
         startpos[id]=p
 
 func drag(id:int,p:Vector2):
     if not held.has(id): return
     var sim=root.s
+    if "@" in held[id] and p.distance_to(startpos[id])>12.: held[id]="look"
     match held[id]:
+        "look":
+            root.deck.zoomed=false
+            root.deck.eye_pan.x=clampf(root.deck.eye_pan.x+(p.x-startpos[id].x)*.0024,-1.2,1.13)
+            root.deck.eye_pan.y=clampf(root.deck.eye_pan.y+(p.y-startpos[id].y)*.0024,-.86,1.16)
+            startpos[id]=p
         "stick":
             var input:=((p-stick)/74.).limit_length(1.)
             sim.stick=Vector2(0. if absf(input.x)<.087 else input.x,0. if absf(input.y)<.078 else input.y)
@@ -770,10 +690,11 @@ func release(id:int,p:Vector2):
     match key:
         "stick": root.s.stick=Vector2.ZERO
         "left","right": root.s.yaw=0.
-        "power","orbit","globe_drag": pass
+        "power","orbit","globe_drag","look": pass
         _:
             if buttons.has(key) and buttons[key].grow(10.).has_point(p):
-                root.act(key.trim_suffix("body"))
+                if key.begins_with("map@"):root.show_hud=true
+                root.act(key.get_slice("@",0).trim_suffix("body"))
     queue_redraw()
 
 func _input(event):

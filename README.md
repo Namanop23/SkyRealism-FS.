@@ -1,3 +1,9 @@
+# SkyRealism Compare 0.6.1
+
+[Comparison controls, models, credits and tests](docs/COMPARISON.md)
+
+This Android preview uses its own package ID, `org.skyrealism.fs.compare`. Choose the A320 and try Cockpit, Engine and Gate departure. The notes below document the original Bay project.
+
 # SkyRealism Bay 0.6
 
 SkyRealism Bay is an original offline flight game built in Godot 4.4.1 for ARM64 and x86-64 Android. It runs in landscape and installs as `org.skyrealism.fs.bay` so it can coexist with the first SkyRealism FS prototype. No sign-in, microphone or network connection is needed to play. Every aircraft and feature is free.

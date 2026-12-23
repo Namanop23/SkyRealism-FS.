@@ -63,6 +63,21 @@ var fine:=true
 var airframe:MeshInstance3D
 var letters: Array=[]
 var body:=Geo.new()
+const CUSTOM=preload("res://assets/aircraft/A320.glb")
+const ENGINE=preload("res://assets/aircraft/Turbofan.glb")
+const TRAFFIC={
+    0:preload("res://assets/traffic/A320_nologo.glb"),
+    1:preload("res://assets/traffic/B737_nologo.glb"),
+    2:preload("res://assets/traffic/B787_nologo.glb"),
+    3:preload("res://assets/traffic/A350_nologo.glb"),
+    5:preload("res://assets/traffic/A380_nologo.glb")
+}
+var engine_mount:=Vector3.ZERO
+var disc:ShaderMaterial
+var shaft_speed:=0.
+var nacelle:StandardMaterial3D
+var rotors:Array=[]
+
 
 func build(k:int,paint:int,detail:=true):
     kind=k
@@ -75,6 +90,22 @@ func build(k:int,paint:int,detail:=true):
     eng=data[4]
     wheel_height=maxf(r*1.66,eng*2.12+.92)
     for c in PAINT[scheme]: colors.append(Color(c))
+    if not fine and TRAFFIC.has(k):
+        parked()
+        return
+    if fine:
+        nacelle=StandardMaterial3D.new()
+        nacelle.albedo_color=colors[5]
+        nacelle.roughness=.25
+        nacelle.metallic=.25
+        nacelle.cull_mode=BaseMaterial3D.CULL_DISABLED
+        disc=ShaderMaterial.new()
+        disc.shader=preload("res://fan.gdshader")
+    if k==0:
+        build_a320()
+        undercarriage()
+        body=null
+        return
     fuselage()
     tail()
     for side in [-1,1]:
@@ -89,6 +120,111 @@ func build(k:int,paint:int,detail:=true):
     airframe.material_override.clearcoat_roughness=.18
     body=null
     if fine: undercarriage()
+
+func parked():
+    # Reuse the imported mesh and its texture for every occurrence of a given type.
+    var model:Node3D=TRAFFIC[kind].instantiate()
+    var mesh:MeshInstance3D=model.find_children("*","MeshInstance3D",true,false)[0]
+    var bounds:AABB=mesh.transform*mesh.mesh.get_aabb()
+    model.rotation.y=PI*.5
+    var y_scale:float=[11.76,12.54,17.03,17.05,18.5,24.1][kind]/bounds.size.y
+    model.scale=Vector3(body_length/bounds.size.x,y_scale,span/bounds.size.z)
+    var center:=bounds.get_center()
+    center.y=bounds.position.y+[2.81,2.70,4.32,4.1,4.2,4.31][kind]/y_scale
+    model.position=-(model.basis*center)
+    add_child(model)
+    airframe=mesh
+    body=null
+
+func enamel(is_fin:bool)->ShaderMaterial:
+    var m:=ShaderMaterial.new()
+    m.shader=preload("res://enamel.gdshader")
+    for prop in [["paint",colors[0]],["belly",colors[4]],["tail",colors[1]],["accent",colors[2]],["fin",is_fin],["aft",scheme in ["Air India","IndiGo","Southwest","UPS"]],["trim",scheme in ["IndiGo","United","British Airways","Ryanair"]]]:
+        m.set_shader_parameter(prop[0],prop[1])
+    return m
+
+func build_a320():
+    var shell:Node3D=CUSTOM.instantiate()
+    add_child(shell)
+    var fin:=enamel(true)
+    var white:=enamel(false)
+    for part in shell.find_children("*","MeshInstance3D",true,false):
+        for i in part.mesh.get_surface_count():
+            var matname:String=part.mesh.surface_get_material(i).resource_name
+            if matname=="Fin": part.set_surface_override_material(i,fin)
+            if matname=="Enamel":
+                airframe=part
+                part.set_surface_override_material(i,white)
+    var detail:=Geo.new()
+    for side in [-1.,1.]:
+        var title:=Label3D.new()
+        title.text=scheme.to_upper()
+        title.font_size=105
+        title.outline_size=0
+        title.pixel_size=minf(.0081,6.17/(title.text.length()*61.))
+        title.modulate=colors[3]
+        title.shaded=true
+        title.double_sided=false
+        title.position=Vector3(side*1.756,.954,-9.334)
+        title.rotation.y=side*PI*.5
+        title.rotate_object_local(Vector3.RIGHT,-.49)
+        add_child(title)
+        letters.append(title)
+        var reg:=Label3D.new()
+        reg.text="VT-SRB" if scheme=="Air India" else "SK-320"
+        reg.font_size=52
+        reg.pixel_size=.00376
+        reg.outline_size=0
+        reg.shaded=true
+        reg.modulate=colors[3]
+        reg.double_sided=false
+        reg.position=Vector3(side*1.883,.682,10.026)
+        reg.rotation.y=side*PI*.5
+        reg.rotate_object_local(Vector3.RIGHT,-.345)
+        add_child(reg)
+        marker(Vector3(side*17.53,.779,3.83),Color("24ff87") if side>0 else Color("ff2137"),false)
+        marker(Vector3(side*17.49,.668,5.12),WHITE,true)
+        turbo(Vector3(side*5.774,-1.657,-3.003),eng)
+        var stations:=[[1.96,-.99,3.278,2.24],[6.28,-.71,2.409,1.419],[12.4,-.10,3.421,.891],[17.12,.398,4.704,.457]]
+        for j in 3:
+            var a:Array=stations[j]
+            var b:Array=stations[j+1]
+            var v1:=Vector3(a[0]*side,a[1],a[2])
+            var v2:=Vector3(b[0]*side,b[1],b[2])
+            movable(v1,v2,a[3],b[3],ailerons if j==2 else flaps)
+            if j<2:
+                var offset:=Vector3(0,.18,-.743)
+                movable(v1+offset,v2+offset,.689,.661,spoilers)
+        movable(Vector3(1.08*side,1.152,16.394),Vector3(6.183*side,2.26,17.021),.998,.351,elevators)
+    for z in [-7.21,1.71,6.72]:
+        detail.beam(Vector3(0,1.96,z),Vector3(0,2.272,z+.152),.052,.212,WHITE)
+    detail.finish(self)
+    marker(Vector3(0,2.021,-1.63),Color("ff3434"),true)
+    marker(Vector3(0,-2.183,.148),Color("ff3434"),true)
+    marker(Vector3(0,8.23,16.73),Color("fffcdd"),true)
+
+func turbo(p:Vector3,u:float):
+    if p.x<0. and engine_mount.is_zero_approx(): engine_mount=p
+    var engine:Node3D=ENGINE.instantiate()
+    engine.scale=Vector3.ONE*u
+    engine.position=p
+    add_child(engine)
+    for part in engine.find_children("*","MeshInstance3D",true,false):
+        for i in part.mesh.get_surface_count():
+            if part.mesh.surface_get_material(i).resource_name=="Cowling":part.set_surface_override_material(i,nacelle)
+        if part.name=="Blades":
+            fans.append(part)
+        if part.name=="Spinner": rotors.append(part)
+        if part.name=="Sleeve": reversers.append({"node":part,"base":0.,"u":.68})
+    var blur:=MeshInstance3D.new()
+    var face:=QuadMesh.new()
+    face.size=Vector2(1.69,1.69)
+    blur.mesh=face
+    blur.material_override=disc
+    blur.position.z=-1.103
+    blur.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    engine.add_child(blur)
+    fans_blur.append(blur)
 
 func loft(origin:Vector3,profile:Array,slices:int,paints:Array,plane:=false):
     # profile rows are z, horizontal radius, centre y, vertical radius
@@ -292,78 +428,15 @@ func movable(a:Vector3,b:Vector3,w:float,h:float,collection:Array):
 func turbine(side:float,ratio:float,z:float):
     var P:=Vector3(side*span*.5*ratio,-wheel_height+eng+.73 + (r*.45 if ratio>.5 else 0.),body_length*z)
     var u:=eng
+    if fine:
+        turbo(P,u)
+        body.beam(P+Vector3(0,.719*u,-.69*u),P+Vector3(0,u*1.45,u*1.28),u*.4,u*.62,STEEL)
+        return
     var sections:=[[1.62,.055],[1.34,.274],[1.06,.383],[1.07,.675],[.7,.705],[.665,.898],[.24,.972],[-1.385,1.],[-1.55,.917],[-1.546,.867],[-1.14,.825],[-1.13,.10],[-1.51,.018]]
     var rings:=[]
     for v in sections: rings.append([v[0]*u,v[1]*u,0.,v[1]*u])
     loft(P,rings,64 if fine else 16,[STEEL,BLACK,BLACK,Color("455267"),GLASS,colors[5],colors[5],STEEL,WHITE,BLACK,GLASS,STEEL])
     body.beam(P+Vector3(0,.62*u,-.69*u),P+Vector3(0,u*1.45,u*1.28),u*.4,u*.62,STEEL)
-    if fine:
-        var g:=Geo.new()
-        for i in 36:
-            var a:=TAU*i/36.
-            g.beam(Vector3(cos(a),sin(a),0)*u*.175,Vector3(cos(a+.25),sin(a+.25),0)*u*.8,.068*u,.048*u,Color("566570"))
-        var hub:=SphereMesh.new()
-        hub.radius=u*.17
-        hub.height=u*.34
-        hub.radial_segments=32
-        hub.rings=16
-        var spinner:=MeshInstance3D.new()
-        spinner.mesh=hub
-        var hub_material:=StandardMaterial3D.new()
-        hub_material.albedo_color=BLACK
-        hub_material.metallic=.45
-        hub_material.roughness=.26
-        spinner.material_override=hub_material
-        var fan:=g.finish(self)
-        fan.add_child(spinner)
-        spinner.position.z=-u*.045
-        var stripe:=MeshInstance3D.new()
-        var stripe_mesh:=BoxMesh.new()
-        stripe_mesh.size=Vector3(u*.055,u*.022,u*.31)
-        stripe.mesh=stripe_mesh
-        var stripe_mat:=StandardMaterial3D.new()
-        stripe_mat.albedo_color=Color("e8edf2")
-        stripe_mat.roughness=.4
-        stripe.material_override=stripe_mat
-        stripe.position=Vector3(0.,u*.166,0.)
-        spinner.add_child(stripe)
-        fan.position=P+Vector3.FORWARD*1.202*u
-        fans.append(fan)
-        var blur:=MeshInstance3D.new()
-        var blur_mesh:=CylinderMesh.new()
-        blur_mesh.top_radius=u*.795
-        blur_mesh.bottom_radius=u*.795
-        blur_mesh.height=u*.012
-        blur_mesh.radial_segments=32
-        blur.mesh=blur_mesh
-        var blur_mat:=StandardMaterial3D.new()
-        blur_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-        blur_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-        blur_mat.albedo_color=Color(.72,.78,.84,.15)
-        blur_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-        blur.material_override=blur_mat
-        blur.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        blur.rotation.x=PI*.5
-        blur.position=P+Vector3.FORWARD*1.196*u
-        add_child(blur)
-        fans_blur.append(blur)
-        var sleeve:=MeshInstance3D.new()
-        var sleeve_mesh:=CylinderMesh.new()
-        sleeve_mesh.top_radius=u*1.012
-        sleeve_mesh.bottom_radius=u*1.012
-        sleeve_mesh.height=u*.84
-        sleeve_mesh.radial_segments=28
-        sleeve.mesh=sleeve_mesh
-        var sleeve_mat:=StandardMaterial3D.new()
-        sleeve_mat.albedo_color=colors[5]
-        sleeve_mat.metallic=.28
-        sleeve_mat.roughness=.34
-        sleeve.material_override=sleeve_mat
-        sleeve.rotation.x=PI*.5
-        var base_z:=P.z+u*.28
-        sleeve.position=Vector3(P.x,P.y,base_z)
-        add_child(sleeve)
-        reversers.append({"node":sleeve,"base":base_z,"u":u})
 
 func marker(pos:Vector3,c:Color,flash:bool):
     var light:=MeshInstance3D.new()
@@ -431,9 +504,15 @@ func animate(dt:float,sim):
     for f in spoilers: f.rotation.x=-sim.spoiler_amount*.84
     for f in elevators: f.rotation.x=-sim.stick.y*.38
     for f in ailerons: f.rotation.x=signf(f.position.x)*sim.stick.x*-.38
-    var spin:float=(9. if sim.running else 0.)+sim.power*255.
-    for f in fans: f.rotate_z(dt*spin)
-    for b in fans_blur: b.visible=sim.running and sim.power>.2
+    var rpm:float=(.076+.924*sim.power) if sim.running else 0.
+    shaft_speed=move_toward(shaft_speed,rpm,dt*(.48 if sim.running else .201))
+    if dt==0. and (sim.time<=0. or not sim.running): shaft_speed=rpm
+    for f in fans:
+        f.visible=shaft_speed<.295
+        if f.visible:f.rotate_z(dt*shaft_speed*241.)
+    for f in rotors:f.rotate_z(dt*shaft_speed*241.)
+    disc.set_shader_parameter("power",shaft_speed)
+    for b in fans_blur:b.visible=shaft_speed>.014
     reverse_amount=move_toward(reverse_amount,1. if sim.ground and sim.reverse and sim.running else 0.,dt*1.6)
     for r in reversers:
         var node:MeshInstance3D=r.node

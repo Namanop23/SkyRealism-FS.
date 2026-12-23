@@ -1,0 +1,23 @@
+SkyRealism Compare 0.6.1 • Additional art and source credits
+
+Traffic and parked aircraft
+A320, A350, A380, B737 and B787 logo-free GLBs, © 2026 amvlab
+https://github.com/amvlab/aircraft-models/tree/91d835e8e851b2317fe79af291c9fed6153fd525/models
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+The GLBs are used as provided. The game scales and reorients their meshes, places them in the scene and adds wheel geometry at the stands. See traffic/LICENSE.txt.
+
+Terrain
+Mount Rainier elevation data from the U.S. Geological Survey 3D Elevation Program, public domain. Heightmap supplied by Braden League in retro-mountain-viewer, MIT license in scenery/LICENSE.txt.
+https://github.com/bradenleague/retro-mountain-viewer/blob/83a7a2ae068730f26a4140539e1f9ab7b724058e/public/rainier_heightmap.png
+The game rescales the relief and blends its edges into fictional Meridian Bay. This is not a georeferenced reconstruction.
+
+Ground037 and Rock023 by ambientCG, CC0 1.0
+https://ambientcg.com/view?id=Ground037
+https://ambientcg.com/view?id=Rock023
+https://creativecommons.org/publicdomain/zero/1.0/
+Source albedo and height maps distributed with the Terrain3D demo
+https://github.com/TokisanGames/Terrain3D/tree/ea9067bfcecf8f91d2db0cf96697b4ff7010f5a7/project/demo/assets/textures
+Converted to 768 px albedo-only JPEG textures with mipmaps and Android texture compression.
+
+Original art
+The playable A320, engines, instrument faces, flight deck, terminal structure and moving boarding bridge were modelled for this project. Proportions, markings, cockpit controls and systems are illustrative. No affiliation with the aircraft or airline names used in the game.

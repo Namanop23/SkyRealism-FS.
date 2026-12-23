@@ -48,6 +48,11 @@ jobs:
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/gate.log ; then exit 1; fi
           PROFILE_FRAMES=12 godot --headless --path . --script res://tests/perf.gd 2>&1 | tee /tmp/perf.log
           grep -q "PERF done" /tmp/perf.log
+          if [[ "$GITHUB_REF" == refs/heads/feature/skyrealism-comparison ]] ; then
+            godot --headless --path . --script res://tests/graphics.gd 2>&1 | tee /tmp/graphics.log
+            grep -q "Visual checks completed with 0 errors" /tmp/graphics.log
+            if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/graphics.log ; then exit 1; fi
+          fi
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" /tmp/perf.log ; then exit 1; fi
           godot --headless --path . --script res://tests/preview.gd 2>&1 | tee /tmp/check.log
           grep -q "View tests complete" /tmp/check.log
@@ -185,6 +190,25 @@ jobs:
             adb shell input tap 220 599
             sleep 8
             adb exec-out screencap -p > screens/retry.png
+          fi
+          if [[ "$GITHUB_REF" == refs/heads/feature/skyrealism-comparison ]] ; then
+            adb shell input tap 1321 38
+            sleep 3
+            adb shell input tap 1278 193
+            sleep 6
+            adb exec-out screencap -p > screens/android-cockpit.png
+            adb shell input tap 1321 38
+            sleep 3
+            adb shell input tap 1264 374
+            sleep 5
+            adb exec-out screencap -p > screens/android-instruments.png
+            adb shell input tap 81 38
+            sleep 3
+            adb shell input tap 1321 38
+            sleep 3
+            adb shell input tap 1080 380
+            sleep 5
+            adb exec-out screencap -p > screens/android-engine.png
           fi
           adb logcat -d -s godot:V Godot:V GodotApp:V AndroidRuntime:E libc:F DEBUG:F > /tmp/app.log
           sed -n '1,60p' /tmp/app.log

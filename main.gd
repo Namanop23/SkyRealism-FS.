@@ -16,6 +16,7 @@ const QUALITY_SETTINGS=[
     {"scale":1.,"msaa":2,"shadow":4096,"radiance":2,"realtime_sky":true,"globe":720,"globe_msaa":2,"traffic":4,"far":34000.,"shadow_dist":280.}
 ]
 var world=World.new()
+var deck=preload("res://flightdeck.gd").new()
 var s=Flight.new()
 var radio=Radio.new()
 var globe=Globe.new()
@@ -60,6 +61,7 @@ func _ready():
     add_child(world)
     add_child(globe)
     add_child(view)
+    add_child(deck)
     view.near=.47
     view.far=29000
     view.current=true
@@ -82,6 +84,7 @@ func _ready():
 func _boot():
     var stages:Array=[
         ["Sky and light",Callable(world,"setup_sky")],
+        ["Flight deck",Callable(deck,"setup")],
         ["Coast and water",Callable(world,"setup_coast")],
         ["Airport and runway",Callable(world,"setup_airport")],
         ["City and roads",Callable(world,"setup_town")],
@@ -260,6 +263,7 @@ func open_desk():
 func start():
     make_jet()
     panel.release_all()
+    deck.reset_look()
     screen=""
     in_flight=true
     s=Flight.new()
@@ -348,6 +352,7 @@ func position_camera(dt:float):
     var span:float=plane.span
     var length:float=plane.body_length
     var radius:float=plane.r
+    if not in_flight or s.camera!=1: deck.hide_deck()
     plane.position=s.pos
     plane.animate(dt,s)
     view.near=.47
@@ -381,7 +386,7 @@ func position_camera(dt:float):
             view.near=.2
             view.fov=64.
             view.position=s.pos+b*Vector3(-.41*radius,radius*.443,-.397*length)+a*.21
-            view.basis=b*Basis(Vector3.RIGHT,-.121)
+            deck.update_view(s,view,b,dt,world.day)
         2,3:
             view.near=.109
             view.fov=62.
@@ -401,6 +406,14 @@ func position_camera(dt:float):
                 view.position=s.pos+yaw_basis*Vector3(1.35*span,span*.154,-maxf(length*1.75,s.speed*2.63))
             view.fov=clampf(rad_to_deg(2*atan(.692*span/maxf(10.,view.position.distance_to(s.pos)))),12,52)
             view.look_at(s.pos)
+
+        6:
+            view.fov=37.
+            view.near=.13
+            var u:float=plane.eng
+            var engine_pos:Vector3=plane.engine_mount
+            view.position=s.pos+b*(engine_pos+Vector3(-1.91,.656,-4.985)*u)+a*.21
+            view.look_at(s.pos+b*(engine_pos+Vector3(0,.0,-.814)*u),b.y)
 
 func act(key:String):
     match key:
@@ -529,6 +542,8 @@ func act(key:String):
         "rate":
             selected_rate=(s.day_rate+1)%4
             s.day_rate=selected_rate
+        "centre": deck.reset_look()
+        "focus": deck.zoomed=not deck.zoomed
         "hud":
             show_hud=not show_hud
             switch_page("")
@@ -546,6 +561,7 @@ func act(key:String):
                     choose_airport(String(search_results[index].code))
                     switch_page("")
             elif key.begins_with("view"):
+                deck.reset_look()
                 s.camera=int(key.right(1))
                 flyby_set=false
                 switch_page("")

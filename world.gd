@@ -20,6 +20,12 @@ var grass:=ShaderMaterial.new()
 var clock:=0.
 var last_weather:=-1
 var heat:=0.
+var landscape:=ShaderMaterial.new()
+var concrete:=ShaderMaterial.new()
+var facade:=ShaderMaterial.new()
+var relief:Image
+var bridge_cab:MeshInstance3D
+var bridge_axle:MeshInstance3D
 var storm:=0.
 var traffic:=[]
 var cars:=[]
@@ -63,6 +69,17 @@ func setup_sky():
     light_shader.shader=preload("res://lights.gdshader")
     grass.shader=preload("res://grass.gdshader")
     grass.set_shader_parameter("grain",noise_texture)
+    var stone:=preload("res://assets/scenery/rock023.jpg")
+    var turf:=preload("res://assets/scenery/ground037.jpg")
+    facade.shader=preload("res://terminal.gdshader")
+    concrete.shader=preload("res://concrete.gdshader")
+    concrete.set_shader_parameter("grain",noise_texture)
+    concrete.set_shader_parameter("aggregate",stone)
+    landscape.shader=preload("res://landscape.gdshader")
+    landscape.set_shader_parameter("grain",noise_texture)
+    landscape.set_shader_parameter("floor_tex",turf)
+    landscape.set_shader_parameter("crag_tex",stone)
+    grass.set_shader_parameter("turf",turf)
     env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
     env.tonemap_exposure=1.04
     env.tonemap_white=3.47
@@ -93,6 +110,7 @@ func setup_sky():
     add_child(plane_light)
     plane_light.light_color=Color("ffe7c9")
     plane_light.spot_range=142.
+    plane_light.light_cull_mask=1
     plane_light.spot_angle=19.
     plane_light.spot_attenuation=.33
     plane_light.light_energy=6.
@@ -112,7 +130,7 @@ func setup_gate():
 func setup_traffic(i:int):
     var jet:=Jet.new()
     add_child(jet)
-    jet.build([4,3,0,7][i],i,false)
+    jet.build([1,3,0,2][i],i,false)
     traffic.append(jet)
 
 func setup():
@@ -141,42 +159,64 @@ func elevation(x:float,z:float)->float:
     ridge*=smoothstep(0.,1960.,maxf(absf(x)-2610.,-z-3220.))
     var edge:=rim*(h*365.-331.-harbor*745.)
     if absf(x)<1230 and z>-3530: return maxf(-140.,-7.-(z-2600.)*.18) if z>2600 else -.56
-    return maxf(-190.,ridge*(1.-harbor)+edge-1.)
+    var height:=maxf(-190.,ridge*(1.-harbor)+edge-1.)
+    # A scaled relief tile on the northern horizon, blended back to the island.
+    if relief!=null and z< -3530.:
+        var u:float=(x+10180.)/13330.
+        var v:float=(z+13530.)/10000.
+        if u>=0. and u<1. and v>=0. and v<1.:
+            var blend:=smoothstep(0.,.245,minf(minf(u,1.-u),minf(v,1.-v)))
+            var val:=relief.get_pixel(int(u*relief.get_width()),int(v*relief.get_height())).r
+            height=lerpf(height,(val-.064)*2250.,blend)
+    return height
 
 func coast():
     var ocean:=Geo.new()
     sheet(ocean,0,0,108000,108000,-5.1,Color.WHITE)
     ocean.finish(self,false,false,water)
-    var g:=Geo.new()
-    var previous:=[]
-    for j in range(-77,78):
-        var line:=[]
-        for i in range(-77,78):
-            var x:=i*206.+rng.randf_range(-31,31)
-            var z:=j*206.+rng.randf_range(-31,31)
-            var d:=Vector3(x,elevation(x,z),z)
-            line.append(d)
-            if i==-77 or j==-77: continue
-            var a:Vector3=previous[i+76]
-            var b:Vector3=line[i+76]
-            var c:Vector3=previous[i+77]
-            var h:float=(d.y+c.y+b.y+a.y)*.25
-            if maxf(maxf(a.y,b.y),maxf(c.y,d.y))<-5.: continue
-            var base:Color=Color("5d7742").lerp(Color("2f4a3b"),smoothstep(0,150.,h))
-            base=base.lerp(Color("716f66"),smoothstep(175,440,h)).lerp(Color("e8edf5"),smoothstep(545,689,h))
-            if h<-2.7: base=Color("bfa97c")
-            base=base.lightened(rng.randf()*.062)
-            g.quad(a,b,d,d,base)
-            g.quad(a,d,c,c,base.darkened(.024))
-        previous=line
-    # Average adjacent faces to soften distant terrain ridges.
-    var normals:={}
-    for i in g.verts.size():
-        var p:Vector3=g.verts[i]
-        normals[p]=normals.get(p,Vector3.ZERO)+g.normals[i]
-    for i in g.verts.size():
-        g.normals[i]=normals[g.verts[i]].normalized()
-    g.finish(self,true,false)
+    relief=preload("res://assets/scenery/rainier_heightmap.png").get_image()
+    # Indexed terrain shares vertices and normals. Concentrate samples near the northern ridge.
+    var xs:=PackedFloat32Array()
+    var zs:=PackedFloat32Array()
+    for x in range(-16000,16001,200):
+        xs.append(x)
+        if x>=-10200 and x<3400:xs.append(x+100)
+    for z in range(-16000,16001,200):
+        zs.append(z)
+        if z>=-13600 and z< -3200:zs.append(z+100)
+    var width:=xs.size()
+    var verts:=PackedVector3Array()
+    var norms:=PackedVector3Array()
+    var indices:=PackedInt32Array()
+    verts.resize(width*zs.size())
+    norms.resize(verts.size())
+    for j in zs.size():
+        for i in width:
+            var k:=j*width+i
+            verts[k]=Vector3(xs[i],elevation(xs[i],zs[j]),zs[j])
+            if j==0 or i==0:continue
+            var a:=k-width-1
+            if maxf(maxf(verts[a].y,verts[k].y),maxf(verts[k-1].y,verts[a+1].y))< -5.1:continue
+            indices.append_array(PackedInt32Array([a,k,k-1,a,a+1,k]))
+    for j in zs.size():
+        for i in width:
+            var k:=j*width+i
+            var right:=verts[k+int(i<width-1)]-verts[k-int(i>0)]
+            var back:=verts[k+width*int(j<zs.size()-1)]-verts[k-width*int(j>0)]
+            norms[k]=back.cross(right).normalized()
+    var arrays:=[]
+    arrays.resize(Mesh.ARRAY_MAX)
+    arrays[Mesh.ARRAY_VERTEX]=verts
+    arrays[Mesh.ARRAY_NORMAL]=norms
+    arrays[Mesh.ARRAY_INDEX]=indices
+    var terrain:=MeshInstance3D.new()
+    var mesh:=ArrayMesh.new()
+    mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+    terrain.mesh=mesh
+    terrain.material_override=landscape
+    terrain.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    terrain.name="NorthRidge"
+    add_child(terrain)
     var park:=Geo.new()
     sheet(park,-50,0,1220,4570,-.11,Color("748855"))
     for i in 128:
@@ -240,11 +280,11 @@ func airport():
         papi.append(bulb.finish(self,false,false))
     lights.lamp_boxes=true
     approach_lamps=lights.finish(self,false,false,light_shader)
-    ground.finish(self,true,false)
+    ground.finish(self,true,false,concrete)
     marks.finish(self,true,false)
     terminal(islands)
     apron_details(islands)
-    terminal_upgrade(islands)
+    concourse(islands)
     visual_details(islands)
     islands.finish(self)
 
@@ -272,24 +312,29 @@ func apron_details(g):
 
 func terminal(g):
     var windows:=Geo.new()
-    windows.box(Vector3(-413,10,0),Vector3(80,20,1600),GLASS)
+    var curtain:=Geo.new()
+    curtain.box(Vector3(-413,9,0),Vector3(80,18,1547),GLASS)
+    curtain.finish(self,true,true,facade)
     for j in range(-8,9):
         var z:=j*91.
-        g.box(Vector3(-410,20,z),Vector3(118,2,90),HANGAR)
-        g.box(Vector3(-380,10,z+38),Vector3(58,20,5),HANGAR)
-        g.box(Vector3(-358,5.5,z+12),Vector3(38,3.6,5),HANGAR)
-        g.box(Vector3(-341,4.8,z+12),Vector3(7,7,6),GLASS)
-        g.box(Vector3(-387,26,z),Vector3(12,10,26),GLASS)
+        if j!=0:
+            g.box(Vector3(-358,5.5,z+12),Vector3(38,3.6,5),HANGAR)
+            g.box(Vector3(-341,4.8,z+12),Vector3(7,7,6),GLASS)
+            g.box(Vector3(-358,5.69,z+9.49),Vector3(37.8,1.65,.15),GLASS)
+            g.box(Vector3(-340,1.8,z+12),Vector3(1.4,3.6,1.4),HANGAR)
         for n in 3:
             g.box(Vector3(-280,1.1,z+29+n*4),Vector3(6,2.2,2.5),Color("edc05b"))
         if j%4!=0:
             var jet:=Jet.new()
             add_child(jet)
-            jet.build(posmod(j,8),abs(j),false)
+            jet.build([0,3,1,2,5][posmod(j,5)],abs(j),false)
             jet.position=Vector3(-333+jet.body_length*.5,jet.wheel_height,z)
             jet.rotation.y=PI*.5
-            for v in [Vector3(-.324,0,0),Vector3(.073,0,.087),Vector3(.073,0,-.087)]:
-                g.box(jet.position+v*jet.body_length-Vector3.UP*jet.wheel_height*.57,Vector3(1.65,jet.wheel_height*.86,1.2),Color("303739"))
+            for v in [Vector3(-.324,0,0),Vector3(.073,0,.075),Vector3(.073,0,-.075)]:
+                var base:Vector3=jet.position+v*jet.body_length-Vector3.UP*jet.wheel_height
+                g.box(base+Vector3.UP*jet.wheel_height*.473,Vector3(.24,jet.wheel_height*.89,.33),Color("868e94"))
+                for d in [-1.,1.]:
+                    g.box(base+Vector3(0,.439,d*.388),Vector3(1.029,.877,.374),Color("202327"))
     for sign_z in [-1,1]:
         for n in 4:
             var p:=Vector3(-370,0,(871+n*109)*sign_z)
@@ -378,26 +423,32 @@ func town():
         mesh.surface_set_material(0,material)
         cars.append(Geo.instances(self,mesh,transforms))
     var trees:=Geo.new()
-    for j in 5:
-        var density:=Color("345633").lightened(j*.018)
-        var ang:=TAU*j/5.
-        var a:=Vector3(3*cos(ang),1.6,3*sin(ang))
-        var b:=Vector3(3*cos(ang+TAU/5),1.6,3*sin(ang+TAU/5))
-        trees.quad(a,Vector3.UP*10,b,b,density)
+    trees.beam(Vector3(0,0,0),Vector3(0,7,0),.49,.43,Color("443b2a"))
+    for tier in 3:
+        var y:=4.+tier*2.04
+        var radius:=3.221-tier*.483
+        var tone:=Color("203826").lightened(.042*tier)
+        for j in 6:
+            var a:=TAU*j/6.+tier*.19
+            var b:=a+TAU/6.
+            var va:=Vector3(cos(a),0,sin(a))*radius*(1.+sin(j*17.+tier)*.137)
+            var vb:=Vector3(cos(b),0,sin(b))*radius*(1.+sin((j+1)%6*17.+tier)*.137)
+            trees.quad(Vector3.UP*(y-1.82),va+Vector3.UP*y,vb+Vector3.UP*y,Vector3.UP*(y-1.82),tone,Vector3.DOWN)
+            trees.quad(va+Vector3.UP*y,Vector3.UP*(y+2.39),vb+Vector3.UP*y,vb+Vector3.UP*y,tone,(va+vb+Vector3.UP*5).normalized())
     var tree_mesh=trees.arrays()
     var mat:=StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo=true
     mat.cull_mode=BaseMaterial3D.CULL_DISABLED
     tree_mesh.surface_set_material(0,mat)
     var poses:=[]
-    for n in 2900:
+    for n in 1600:
         var x:=rng.randf_range(208,566) if n%4 else rng.randf_range(-626,-549)
         var z:=rng.randf_range(-2220,2217)
         poses.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*rng.randf_range(.59,1.64)),Vector3(x,-1.4,z)))
     Geo.instances(self,tree_mesh,poses)
 
 func collision(p:Vector3)->bool:
-    if p.y>2000: return false
+    if p.y>2250: return false
     var k:=Vector2i(roundi(p.x/133.),roundi(p.z/133.))
     if obstacles.has(k):
         var b:Vector3=obstacles[k]
@@ -439,17 +490,29 @@ func gate_services():
     add_child(gate_root)
     # Air bridge stretches from the terminal to the forward door.
     var g:=Geo.new()
-    g.box(Vector3(13,0,0),Vector3(26,2.5,3.1),Color("d7dde1"))
-    g.box(Vector3(13,.45,0),Vector3(26,.9,3.16),Color("34566c"))
-    g.box(Vector3(13,.45,1.58),Vector3(26,.16,.12),Color("9aa6ae"))
-    g.box(Vector3(13,.45,-1.58),Vector3(26,.16,.12),Color("9aa6ae"))
-    for k in 4:
-        g.box(Vector3(4.5+k*5.6,-2.5,1.45),Vector3(.4,5.,.4),Color("7c8791"))
-        g.box(Vector3(4.5+k*5.6,-2.5,-1.45),Vector3(.4,5.,.4),Color("7c8791"))
-        g.box(Vector3(4.5+k*5.6,-5.,1.45),Vector3(.95,.45,.66),Color("2b3036"))
-        g.box(Vector3(4.5+k*5.6,-5.,-1.45),Vector3(.95,.45,.66),Color("2b3036"))
+    # Its sliding sections stay on the port side. The turntable reaches the door laterally.
+    g.box(Vector3(.5,0,0),Vector3(1.,2.67,3.24),Color("b9c3ca"))
+    for d in [-1.,1.]:
+        g.box(Vector3(.5,.178,d*1.62),Vector3(.998,1.63,.06),GLASS)
+        g.box(Vector3(.5,-1.352,d*1.6),Vector3(1.,.194,.26),Color("424e5a"))
+        g.box(Vector3(.5,1.31,d*1.6),Vector3(1.,.19,.23),PAINT)
+        for n in 20:
+            g.box(Vector3(.025+.05*n,.176,d*1.672),Vector3(.0025,1.733,.11),HANGAR)
+    for n in 11:g.box(Vector3(n*.09+.043,1.38,0),Vector3(.002,.08,3.24),HANGAR)
     gate_bridge=g.finish(gate_root,true,true)
-    gate_bridge.position=Vector3(-354,4.,0)
+    g=Geo.new()
+    g.box(Vector3(0,0,0),Vector3(3.51,3.015,3.76),HANGAR)
+    g.box(Vector3(0,.16,0),Vector3(3.58,1.24,3.81),GLASS)
+    g.box(Vector3(0,0,-2.75),Vector3(2.8,2.8,2.49),Color("414d59"))
+    for n in 10:g.box(Vector3(0,0,-1.78-.222*n),Vector3(2.96,2.99,.095),Color("232e39"))
+    g.box(Vector3(0,-1.58,0),Vector3(3.8,.28,4.24),Color("efb23c"))
+    g.box(Vector3(0,1.61,0),Vector3(3.8,.22,4.16),PAINT)
+    bridge_cab=g.finish(gate_root,true,true)
+    g=Geo.new()
+    for d in [-1.,1.]:
+        g.box(Vector3(0.,.51,.97*d),Vector3(.254,.932,.3),Color("626970"))
+        g.box(Vector3(0.,.073,.97*d),Vector3(.71,.14,.58),Color("202a32"))
+    bridge_axle=g.finish(gate_root,true,true)
     # Passenger bus.
     g=Geo.new()
     g.box(Vector3(0,1.85,0),Vector3(9.6,2.7,2.7),Color("f1f3f4"))
@@ -531,12 +594,12 @@ func gate_services():
     sign.pixel_size=.036
     sign.modulate=Color("f7f2d8")
     sign.outline_size=0
-    sign.position=Vector3(-340,8.6,-36)
+    sign.position=Vector3(-371.29,10.6,-14)
     sign.rotation.y=PI*.5
     add_child(sign)
     var sign_box:=Geo.new()
-    sign_box.box(Vector3(-340.4,8.6,-36),Vector3(.4,5.2,9.6),Color("102532"))
-    sign_box.box(Vector3(-340.1,8.6,-36),Vector3(.1,4.5,8.6),Color("183a4e"))
+    sign_box.box(Vector3(-371.75,10.6,-14),Vector3(.4,5.2,9.6),Color("102532"))
+    sign_box.box(Vector3(-371.40,10.6,-14),Vector3(.1,4.5,8.6),Color("183a4e"))
     sign_box.finish(self,true,false)
     gate_root.visible=true
 
@@ -551,17 +614,23 @@ func update_gate(s,dt:float):
     var data:Array=Jet.FLEET[s.kind]
     var L:float=data[1]
     var r:float=data[3]*.5
-    var door_y:float=2.2+r*.72
-    var tip_x:float=s.pos.x-L*.5+L*.115
-    var span_scale:float=clampf((tip_x+354.)/26.,.32,2.45)
-    gate_bridge.visible=gate_root.visible and active and gate_dock>.002 and ground and at_stand
-    gate_bridge.position=Vector3(-354,door_y,0)
-    gate_bridge.scale.x=lerpf(.4,span_scale,gate_dock)
+    var door_y:float=s.height-.05
+    var tip_x:float=-285.-(14.24 if s.kind==0 else L*.397)
+    var bridge_z:float=r+3.878
+    var extension:float=lerpf(12.,tip_x+372.,gate_dock)
+    gate_bridge.visible=active and gate_dock>.002 and ground and at_stand
+    gate_bridge.position=Vector3(-372.,door_y,bridge_z)
+    gate_bridge.scale.x=extension
+    bridge_cab.visible=gate_bridge.visible
+    bridge_axle.visible=gate_bridge.visible
+    bridge_cab.position=gate_bridge.position+Vector3.RIGHT*extension
+    bridge_axle.position=Vector3(bridge_cab.position.x-1.14,0,bridge_z)
+    bridge_axle.scale.y=maxf(.69,door_y-1.42)
     var at_gate_now:=active and ground and at_stand
     gate_bus.visible=at_gate_now and stage==0
     if gate_bus.visible:
         var prog:=clampf(s.boarding,0.,1.)
-        gate_bus.position=Vector3(-352.+40.*sin(prog*PI),0.,7.8)
+        gate_bus.position=Vector3(-352.+40.*sin(prog*PI),0.,-8.8)
         gate_bus.rotation.y=PI*.5 if prog<.5 else -PI*.5
     gate_loader.visible=at_gate_now and (stage==0 or stage==1)
     if gate_loader.visible:
@@ -616,45 +685,65 @@ func lighting(s):
     water.set_shader_parameter("time_w",clock*.141)
     water.set_shader_parameter("light",.074+day*.93)
     walls.set_shader_parameter("night",1.-day*.98)
+    facade.set_shader_parameter("night",1.-day)
     if last_weather!=s.weather:
         asphalt.set_shader_parameter("wet",1. if s.weather in [2,3] else 0.)
         asphalt.set_shader_parameter("snow",float(s.weather==5))
         grass.set_shader_parameter("snow",float(s.weather==5))
+        landscape.set_shader_parameter("snow",float(s.weather==5))
+        concrete.set_shader_parameter("wet",1. if s.weather in [2,3] else 0.)
         last_weather=s.weather
     env.ambient_light_color=Color("88a6df").lerp(Color("c6ddff"),day)
-    env.ambient_light_energy=.19+.309*day+flash
+    env.ambient_light_energy=.154+.265*day+flash
     light_shader.set_shader_parameter("night",1.-day)
     env.fog_light_color=horizon
     env.fog_light_energy=.55+.29*day
-    env.fog_density=[.000094,.000117,.000241,.000328,.000975,.000407][s.weather]
+    env.fog_density=[.000061,.000085,.000241,.000328,.000975,.000407][s.weather]
     sun.look_at(-dir if y>0 else dir,Vector3.UP)
     sun.light_color=Color("b8d3ff") if y<0 else Color("fff4dc").lerp(Color("ffb272"),dusk)
-    sun.light_energy=(.106+.718*day)*(1.-storm*.81)+flash*2.08
+    sun.light_energy=(.096+.647*day)*(1.-storm*.81)+flash*2.08
 
 
 
-func terminal_upgrade(g):
-    var steel:=Color("aeb8c1")
-    var glass:=Color("395568")
-    for z in range(-780,781,8):
-        g.box(Vector3(-372.6,10,z),
-            Vector3(.42,19.8,.28),steel)
-    for y in [3.,7.,11.,15.,19.]:
-        g.box(Vector3(-372.3,y,0),
-            Vector3(.5,.18,1590),steel)
+func concourse(g):
+    var steel:=Color("aab4bd")
+    var dark:=Color("394958")
+    var skin:=Color("d0d5d7")
+    var safety:=Geo.new()
     for j in range(-8,9):
         var z:=j*91.
-        for n in range(6):
-            g.box(Vector3(-358,5.5,z+9.4+n),
-                Vector3(37.5,.18,.12),steel)
-        for n in range(8):
-            g.box(Vector3(-375+n*4.8,5.8,z+9.4),
-                Vector3(3.9,1.6,.12),glass)
-        g.box(Vector3(-340,1.8,z+12),
-            Vector3(1.4,3.6,1.4),steel)
-        g.box(Vector3(-340,.25,z+12),
-            Vector3(3.,.5,2.8),Color("30343a"))
-
+        # Curved metal roof and exposed transverse steelwork.
+        for part in 12:
+            var t1:=part/12.
+            var t2:=(part+1.)/12.
+            var a:=Vector3(-467.+t1*114.,17.81+sin(PI*t1)*6.86,z)
+            var b:=Vector3(-467.+t2*114.,17.81+sin(PI*t2)*6.86,z)
+            var width:=Vector3.BACK*45.5
+            g.quad(a-width,a+width,b+width,b-width,skin)
+            g.beam(a+width,b+width,.55,.65,steel)
+            g.beam(a,b,.34,.48,steel)
+        for i in 6:
+            var dz:=z-37.92+15.17*i
+            var shoe:=Vector3(-361.,.24,dz)
+            g.box(shoe,Vector3(1.31,.82,1.18),dark)
+            for d in [-1.,1.]:
+                g.beam(shoe,Vector3(-355.1,17.9,dz+6.2*d),.364,.411,steel)
+                g.beam(Vector3(-358.,11.3,dz+3.51*d),Vector3(-369.,20.338,dz+6.2*d),.266,.28,dark)
+        for y in [3.73,11.16,16.72]:
+            g.box(Vector3(-372.74,y,z),Vector3(.66,.264,91),steel)
+        g.box(Vector3(-353.,17.75,z),Vector3(.74,.91,91),skin)
+        g.box(Vector3(-353.,17.51,z),Vector3(.81,.15,91),dark)
+        g.box(Vector3(-372.31,1.93,z+26.),Vector3(1.51,3.85,9.1),dark)
+        for i in 10:g.box(Vector3(-371.5,.22+i*.33,z+26.),Vector3(.18,.24,8.),steel)
+        for d in [-1.,1.]:
+            sheet(safety,-288.,z+d*24.,71.,.22,.098,Color("c43830"))
+            sheet(safety,-289.,z+d*24.38,72.,.156,.098,PAINT)
+            sheet(safety,-241.,z+d*25.,.23,34.,.102,PAINT)
+        for k in 12:
+            sheet(safety,-243.,z-44+k*7.6,.22,3.9,.105,PAINT)
+        for k in 5:
+            sheet(safety,-307.+k*3.57,z, .19,3.8,.093,TAXI)
+    safety.finish(self,true,false)
 
 func visual_details(g):
     var metal:=Color("929da7")
@@ -664,14 +753,6 @@ func visual_details(g):
 
     for j in range(-8,9):
         var z:=j*91.
-
-        # Terminal entrance canopy and support columns.
-        g.box(Vector3(-365,13,z),
-            Vector3(16,.65,68),metal)
-
-        for n in range(5):
-            g.box(Vector3(-358,6.5,z-30+n*15),
-                Vector3(.65,13,.65),metal)
 
         # Detailed airport service vehicles.
         var x:float=-310.

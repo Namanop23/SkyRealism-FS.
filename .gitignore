@@ -2,6 +2,7 @@
 build/
 *.uid
 *.import
+!assets/scenery/*.jpg.import
 *.keystore
 *.apk
 *.idsig
