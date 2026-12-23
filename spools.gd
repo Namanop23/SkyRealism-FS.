@@ -68,6 +68,9 @@ func step(s,dt:float):
     var air:float=clampf((s.speed-4.)/215.,0.,1.)*.19
     for i in count:
         var clock:float=run_time/inertia-i*.86
+        if s.trip.active and s.trip.realtime:
+            # Stagger starts while the ground crew holds the aircraft.
+            clock=(run_time/inertia-i*24.)*.205
         var fan:float=n1[i]
         var core:float=n2[i]
         if s.running and clock>0.:

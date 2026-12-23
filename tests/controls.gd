@@ -69,8 +69,8 @@ func fly():
     await tap("view1")
     require(scene.s.camera==1,"cockpit view")
     for n in 3:
-        var screen=scene.deck.lcd
-        var centre:Vector3=screen.to_global(Vector3((n-1)*scene.deck.screen_width/3.,0,0))
+        var idx:int=[0,1,4][n]
+        var centre:Vector3=scene.deck.to_global(scene.deck.touch_panels[idx][0])
         var pt:Vector2=scene.view.unproject_position(centre)
         touch(3,pt,true)
         touch(3,pt,false)
@@ -106,6 +106,9 @@ func fly():
     await tap("menu")
     await tap("route")
     require(scene.mode==3,"gate menu")
+    require(scene.real_time,"real time default")
+    await tap("timing")
+    require(not scene.real_time,"quick services selected")
     await tap("start")
     require(not scene.s.running and not scene.s.trip.battery,"cold gate")
     await tap("cam")

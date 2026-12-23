@@ -32,6 +32,21 @@ var payload:=0.
 var fuel_used:=0.
 var fuel:=0.
 var boarded:=0
+var realtime:=false
+var onload_seconds:=26.
+var offload_seconds:=19.
+var bags:=0
+var bag_count:=0
+var bag_progress:=0.
+var planned_fuel:=0.
+var fuel_progress:=0.
+var refuel_active:=false
+var service_wait:=0.
+var walking:=0.
+var fill_duration:=0.
+var bag_duration:=0.
+var doors:=1
+var trip_seconds:=0.
 var time_in_air:=0.
 var next_chime:=0.
 var rotation:=false
@@ -46,7 +61,7 @@ static func distance_to(index:int)->float:
     var b:float=sin((dest[1]-ORIGIN[1])*DEG*.5)
     return R*2.*asin(sqrt(a*a+cos(ORIGIN[0]*DEG)*cos(dest[0]*DEG)*b*b))
 
-func begin(s,index:int,length_m:float,cargo:bool):
+func begin(s,index:int,length_m:float,cargo:bool,timed:=false):
     route=index
     metres=distance_to(index)
     active=true
@@ -72,10 +87,48 @@ func begin(s,index:int,length_m:float,cargo:bool):
     freight=cargo
     pax=0 if freight else [148,164,247,286,326,493,0,370][s.kind]
     payload=base_mass*.16 if freight else pax*89.+base_mass*.017
-    fuel=base_mass*(.103 if index==1 else .065)
-    s.mass=base_mass-payload
+    # One metre per scene unit. All clocks here count physics seconds.
+    # The rates are gameplay estimates for parallel ground crews.
+    realtime=timed
+    doors=2 if s.kind in [2,3,4,5,7] else 1
+    bag_count=roundi(payload/260.) if freight else roundi(pax*.86)
+    planned_fuel=base_mass*(.103 if index==1 else .065)
+    fuel=planned_fuel*.28
+    if realtime:
+        var lanes:=1. if doors==1 else 1.68
+        bag_duration=bag_count*(15. if freight else 7.1/lanes)
+        fill_duration=(planned_fuel-fuel)/(11. if doors==1 else 20.)
+        walking=0. if freight else pax*7.4/lanes
+        service_wait=48.
+        onload_seconds=service_wait+maxf(walking,maxf(bag_duration,fill_duration))+26.
+        offload_seconds=22.+maxf(pax*3.6/lanes,bag_duration*.72)+18.
+    else:
+        bag_duration=19.
+        fill_duration=17.
+        walking=19.
+        service_wait=5.
+    s.mass=base_mass-payload-planned_fuel+fuel
     cruise_alt=2700. if route==0 else 7600.
     eta_seconds=metres/115.
+
+func duration()->float:
+    return offload_seconds if phase==EXIT else onload_seconds
+
+func bridge_seconds()->float:
+    return 32. if realtime else 4.
+
+func payload_mass()->float:
+    if freight: return payload*bag_progress
+    var luggage:=minf(payload,bag_count*18.)
+    return (payload-luggage)*service+luggage*bag_progress
+
+func update_mass(s):
+    s.mass=base_mass-payload-planned_fuel+payload_mass()+fuel
+
+func finish_service(s):
+    if phase not in [BOARDING,EXIT]: return
+    elapsed=duration()
+    tick(s,0.)
 
 func remaining(s)->float:
     return metres-shift+s.pos.z
@@ -97,7 +150,7 @@ func title(s)->String:
     match phase:
         COLD: return "Battery on"
         POWER: return "Start APU"
-        BOARDING: return ("Loading" if freight else "Boarding")+"   %d%%"%roundi(service*100.)
+        BOARDING: return ("Loading" if freight else "Boarding")+"   %d%%"%floori(100.*minf(.9999,elapsed/onload_seconds))
         READY: return "Push back"
         PUSH: return "Pushback"
         RELEASE: return "Start engines" if not s.running else "Taxi to runway"
@@ -127,8 +180,8 @@ func hint(s)->String:
         INBOUND: return "Follow the taxiway to gate A09"
         DOCK: return "Brakes set   •   Connecting the bridge"
         SHUTDOWN: return "Stop the engines and shut down electrical power"
-        EXIT: return "Unloading   •   %d%%"%roundi((1.-service)*100.)
-        DONE: return "EWR to %s   •   %d min   •   Landing %d / 100"%[CODES[route],int(time_in_air/60.),s.score]
+        EXIT: return "Unloading   •   %d%%"%floori(100.*minf(.9999,elapsed/offload_seconds))
+        DONE: return "EWR to %s   •   %d min   •   Landing %d / 100"%[CODES[route],int(trip_seconds/60.),s.score]
     return ""
 
 func change(stage:int):
@@ -168,7 +221,7 @@ func command(s):
                 change(TAXI)
                 apu=false
                 s.brakes=false
-                route_path(s,[[-212.,85.,180.,6.],[-212.,1440.,180.,11.],[-197.,1476.,135.,7.],[-161.,1490.,90.,7.],[-43.,1490.,90.,8.],[-13.,1477.,45.,6.],[0.,1447.,0.,5.]])
+                route_path(s,[[-212.,40.,180.,6.],[-204.,60.,140.,7.],[-167.,91.,140.,7.],[-151.,117.,180.,7.],[-151.,1454.,180.,11.],[-140.,1479.,135.,7.],[-115.,1490.,90.,7.],[-43.,1490.,90.,8.],[-13.,1477.,45.,6.],[0.,1447.,0.,5.]])
         LINEUP:
             launch(s)
         FLY:
@@ -185,7 +238,7 @@ func command(s):
                 var side:=1. if exit_z>100. else -1.
                 if absf(exit_z)<100: exit_z=-298.
                 change(INBOUND)
-                route_path(s,[[0.,exit_z+35.,0.,7.],[-10.,exit_z+10.,-45.,5.],[-35.,exit_z,-90.,5.],[-164.,exit_z,-90.,9.],[-194.,exit_z-10.*side,-90.+45.*side,6.],[-208.,exit_z-38.*side,-90.+90.*side,6.],[-208.,39.*side,-90.+90.*side,9.],[-221.,12.*side,-90.+45.*side,5.],[-250.,0.,-90.,5.],[stand.x,0.,-90.,2.7]])
+                route_path(s,[[0.,exit_z+35.,0.,7.],[-10.,exit_z+10.,-45.,5.],[-35.,exit_z,-90.,5.],[-116.,exit_z,-90.,9.],[-141.,exit_z-10.*side,-90.+45.*side,6.],[-151.,exit_z-35.*side,-90.+90.*side,6.],[-151.,39.*side,-90.+90.*side,9.],[-163.,12.*side,-90.+45.*side,5.],[-190.,0.,-90.,5.],[stand.x,0.,-90.,2.7]])
             elif assisted:
                 manual(s)
             elif s.ground and s.status!=6:
@@ -249,6 +302,7 @@ func drive(s,dt:float)->bool:
 
 func tick(s,dt:float):
     elapsed+=dt
+    trip_seconds+=dt
     if s.running:
         var burn:float=dt*(.087+.985*s.power)*s.thrust/235000.
         fuel_used+=minf(burn,fuel)
@@ -256,7 +310,7 @@ func tick(s,dt:float):
         if fuel<=0.:
             s.running=false
             s.tell("Fuel exhausted")
-    s.mass=base_mass-payload*(1.-service)-fuel_used
+    update_mass(s)
     if not s.ground: time_in_air+=dt
     if locked():
         s.gas=0.
@@ -266,16 +320,24 @@ func tick(s,dt:float):
         s.reverse=false
     match phase:
         BOARDING:
-            bridge=clampf(elapsed/4.,0.,1.)
-            s.door_open=smoothstep(3.,5.,elapsed)*(1.-smoothstep(24.,26.,elapsed))
-            service=clampf((elapsed-5.)/19.,0.,1.)
-            boarded=roundi(pax*service)
-            if elapsed>=26.:
+            var work:=maxf(0.,elapsed-service_wait)
+            bridge=clampf(elapsed/bridge_seconds(),0.,1.)
+            var close_at:=onload_seconds-(12. if realtime else 2.)
+            s.door_open=smoothstep(bridge_seconds()*.8,service_wait,elapsed)*(1.-smoothstep(close_at,onload_seconds,elapsed))
+            bag_progress=clampf(work/bag_duration,0.,1.)
+            bags=floori(bag_count*bag_progress)
+            service=bag_progress if freight else clampf(work/walking,0.,1.)
+            fuel_progress=clampf(work/fill_duration,0.,1.)
+            fuel=planned_fuel*lerpf(.28,1.,fuel_progress)
+            refuel_active=elapsed>=2. and work<fill_duration+10. and elapsed<onload_seconds
+            boarded=floori(pax*service)
+            update_mass(s)
+            if elapsed>=onload_seconds:
                 change(READY)
                 if not freight: s.actions.append("secure")
         PUSH:
-            bridge=1.-clampf(elapsed/4.,0.,1.)
-            if elapsed>=5. and drive(s,dt): change(RELEASE)
+            bridge=1.-clampf(elapsed/bridge_seconds(),0.,1.)
+            if elapsed>=bridge_seconds()+1. and drive(s,dt): change(RELEASE)
         TAXI:
             if s.shafts.ready and drive(s,dt):
                 change(LINEUP)
@@ -327,10 +389,22 @@ func tick(s,dt:float):
                 s.actions.append("parked")
                 change(DOCK)
         DOCK:
-            bridge=clampf(elapsed/4.,0.,1.)
-            if elapsed>=4.: change(SHUTDOWN)
+            bridge=clampf(elapsed/bridge_seconds(),0.,1.)
+            if elapsed>=bridge_seconds(): change(SHUTDOWN)
         EXIT:
-            s.door_open=smoothstep(0.,2.,elapsed)
-            service=1.-clampf((elapsed-2.)/17.,0.,1.)
-            boarded=roundi(pax*service)
-            if service<=0.: change(DONE)
+            var lead:=22. if realtime else 2.
+            var work:=maxf(elapsed-lead,0.)
+            s.door_open=smoothstep(0.,lead,elapsed)
+            bag_progress=1.-clampf(work/(bag_duration*.72 if realtime else 17.),0.,1.)
+            bags=ceili(bag_count*bag_progress)
+            var exit_flow:float=pax*3.6/(1.68 if doors==2 else 1.) if realtime else 17.
+            service=bag_progress if freight else 1.-clampf(work/exit_flow,0.,1.)
+            boarded=ceili(pax*service)
+            update_mass(s)
+            if elapsed>=offload_seconds:
+                boarded=0
+                bags=0
+                bag_progress=0.
+                service=0.
+                update_mass(s)
+                change(DONE)

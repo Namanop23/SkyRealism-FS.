@@ -22,12 +22,13 @@ func capture(key:String):
             var panel:Image=scene.deck.viewport.get_texture().get_image()
             for y in range(36,264,5):
                 for x in range(79,281,5):
-                    var pixel:=panel.get_pixel(roundi(x*1.5),roundi(y*1.5))
+                    var pixel:=panel.get_pixel(x,y)
                     if pixel.b>.48 and pixel.b>pixel.r+.22: luminous+=1
             # Check the player's view too. A live screen can still sit behind its bezel.
             var visible_blue:=0
-            for y in range(505,682,4):
-                for x in range(446,627,4):
+            var aim:Vector2=scene.view.unproject_position(scene.deck.to_global(scene.deck.pfd_center))
+            for y in range(roundi(aim.y)-77,roundi(aim.y)+77,4):
+                for x in range(roundi(aim.x)-78,roundi(aim.x)+78,4):
                     var rgb:=shot.get_pixel(x,y)
                     if rgb.b>.51 and rgb.b>rgb.r+.27 and rgb.b>rgb.g+.106: visible_blue+=1
             print("Attitude screen ",key," sky samples ",luminous," visible in game ",visible_blue)
@@ -45,6 +46,7 @@ func tour():
     scene=load("res://main.tscn").instantiate()
     root.add_child(scene)
     scene.set_physics_process(false)
+    scene.real_time=false
     await create_timer(.52).timeout
     await capture("desk")
     scene.act("runup")
@@ -65,6 +67,7 @@ func tour():
     scene.act("back")
     scene.act("menu")
     scene.act("start")
+    scene.act("view0")
     await capture("chase")
     scene.act("systems")
     await capture("switches")
@@ -85,6 +88,8 @@ func tour():
         scene.panel.focus_display=i
         await capture(["primary","nav","shafts"][i])
     scene.panel.focus_display=-1
+    scene.deck.seat=Vector2(.34,-.236)
+    await capture("look")
     scene.act("view8")
     await capture("console")
     scene.act("menu")
@@ -164,6 +169,7 @@ func tour():
     scene.weather=0
     scene.start()
     scene.act("hud")
+    scene.act("view0")
     await capture("runway-night")
     scene.act("view1")
     await capture("boeing")

@@ -10,7 +10,8 @@ var deck
 var cabin
 var ramp=Ramp.new()
 var route:=0
-var fps_mode:=0
+var fps_mode:=1
+var real_time:=true
 var last_shift:=0.
 var redraw_time:=0.
 const Radio=preload("res://radio.gd")
@@ -70,7 +71,8 @@ func load_preferences():
     hour=clampi(int(cfg.get_value("deck","hour",2)),0,3)
     mode=clampi(int(cfg.get_value("deck","mode",0)),0,3)
     route=clampi(int(cfg.get_value("deck","route",0)),0,1)
-    fps_mode=clampi(int(cfg.get_value("deck","fps_mode",0)),0,2)
+    fps_mode=clampi(int(cfg.get_value("deck","fps_mode",1)),0,2)
+    real_time=bool(cfg.get_value("deck","real_time",true))
     selected_rate=clampi(int(cfg.get_value("deck","rate",1)),0,3)
     evolving=bool(cfg.get_value("deck","dynamic",false))
     tilt=bool(cfg.get_value("controls","tilt",false))
@@ -78,7 +80,7 @@ func load_preferences():
 
 func save_preferences():
     var cfg:=ConfigFile.new()
-    for key in ["airframe","paint","weather","hour","mode","route","fps_mode"]:
+    for key in ["airframe","paint","weather","hour","mode","route","fps_mode","real_time"]:
         cfg.set_value("deck",key,get(key))
     cfg.set_value("deck","rate",selected_rate)
     cfg.set_value("deck","dynamic",evolving)
@@ -138,6 +140,7 @@ func start(test_engines:=false):
     s=Flight.new()
     unit_index=0
     intake_angle=.17
+    if deck: deck.seat=Vector2.ZERO
     s.configure(airframe,0 if test_engines else mode,weather,HOURS[hour],plane.wheel_height)
     if test_engines:
         print("SkyRealism engine test")
@@ -151,7 +154,7 @@ func start(test_engines:=false):
         s.shafts.setup(airframe,false,0.)
         map_visible=false
     elif mode==3:
-        s.trip.begin(s,route,plane.body_length,airframe==6 or plane.scheme=="UPS")
+        s.trip.begin(s,route,plane.body_length,airframe==6 or plane.scheme=="UPS",real_time)
         print("SkyRealism gate start EWR to ",Journey.CODES[route])
         orbit=Vector2(-.91,.278)
     else:
@@ -268,10 +271,9 @@ func position_camera(dt:float):
                 deck=Deck.new()
                 view.add_child(deck)
                 deck.build(airframe,view)
-            deck.position.y=.092 if s.camera==1 and show_hud else 0.
             deck.tick(s)
             view.position=s.pos+b*Vector3(-.41*radius,radius*.443,-.397*length)+a*.21
-            view.basis=b*Basis(Vector3.RIGHT,-.695 if s.camera==8 else -.095)
+            view.basis=b*Basis(Vector3.RIGHT,-.145)*deck.head(s.camera==8)
         6:
             view.near=.061
             view.fov=70.
@@ -371,6 +373,13 @@ func act(key:String):
         "quick":
             mode=0
             save_preferences()
+        "timing":
+            real_time=not real_time
+            save_preferences()
+        "finish_service":
+            if in_flight and s.trip.active: s.trip.finish_service(s)
+        "forward":
+            if deck: deck.seat=Vector2.ZERO
         "console":
             act("view1" if s.camera==8 else "view8")
         "prev","next":
@@ -475,6 +484,7 @@ func act(key:String):
             switch_page("")
         _:
             if key.begins_with("view"):
+                if deck and key=="view1": deck.seat=Vector2.ZERO
                 s.camera=clampi(int(key.substr(4)),0,Flight.VIEWS.size()-1)
                 flyby_set=false
                 switch_page("")

@@ -1,12 +1,13 @@
 name: Android APK
 on:
   push:
-    branches: [feature/skyrealism-motion]
+    branches: [feature/skyrealism-apron]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
+    if: "!contains(github.event.head_commit.message, '[views]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -113,6 +114,7 @@ jobs:
           path: ${{ runner.temp }}/views
           if-no-files-found: warn
   demo:
+    if: "!contains(github.event.head_commit.message, '[views]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -141,7 +143,7 @@ jobs:
           path: /tmp/turbine.mp4
           if-no-files-found: error
   android-check:
-    if: github.ref == 'refs/heads/feature/skyrealism-motion'
+    if: github.ref == 'refs/heads/feature/skyrealism-apron'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     needs: build
@@ -188,7 +190,7 @@ jobs:
           adb shell settings put system screen_off_timeout 600000
           adb shell input keyevent 82
           adb install -r SkyRealism.apk
-          package=org.skyrealism.fs.bay.motion
+          package=org.skyrealism.fs.bay.apron
           activity=$(adb shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')
           sleep 12
           adb logcat -c
