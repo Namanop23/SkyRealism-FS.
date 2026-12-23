@@ -3,14 +3,14 @@ const Geo=preload("res://geometry.gd")
 # Approximate airframe proportions in metres, followed by gameplay tuning.
 # name, length, span, diameter, engine radius, flight mass, wing area, total thrust kN, schemes, sound
 const FLEET=[
-    ["Airbus A320-200",37.6,35.8,3.96,1.16,64000.,123.,235.,["Air India","IndiGo","British Airways","Lufthansa","Air France","Delta","AirAsia","United"],"airbus"],
-    ["Boeing 737-800",39.5,35.8,3.76,1.11,66000.,125.,242.,["United","Ryanair","Southwest","American","KLM","Delta","Air India Express"],"boeing"],
-    ["Boeing 787-9",62.8,60.1,5.77,1.8,201000.,377.,605.,["Air India","Qatar Airways","United","British Airways","KLM","American","ANA"],"boeing"],
-    ["Airbus A350-900",66.8,64.8,5.96,1.92,220000.,443.,745.,["Qatar Airways","Singapore Airlines","Air India","Delta","Lufthansa","Air France","Emirates"],"airbus"],
-    ["Boeing 777-300ER",73.9,64.8,6.2,2.04,285000.,437.,1025.,["Emirates","Air India","Singapore Airlines","United","British Airways","American","Qatar Airways"],"cargo"],
-    ["Airbus A380-800",72.7,79.75,7.14,1.86,445000.,845.,1260.,["Emirates","British Airways","Singapore Airlines","Lufthansa","Qatar Airways"],"airbus"],
-    ["Boeing 767-300F",54.9,47.6,5.03,1.48,149000.,283.,550.,["UPS","FedEx"],"cargo"],
-    ["Boeing 747-400",70.7,64.4,6.50,1.55,329000.,541.,1120.,["Lufthansa","UPS","British Airways","KLM","United"],"cargo"]
+    ["Airbus A320-200",37.6,35.8,3.96,1.16,64000.,123.,235.,["Air India","IndiGo","British Airways","Lufthansa","Air France","Delta","AirAsia","United"],"airbus",447.],
+    ["Boeing 737-800",39.5,35.8,3.76,1.11,66000.,125.,242.,["United","Ryanair","Southwest","American","KLM","Delta","Air India Express"],"boeing",453.],
+    ["Boeing 787-9",62.8,60.1,5.77,1.8,201000.,377.,605.,["Air India","Qatar Airways","United","British Airways","KLM","American","ANA"],"boeing",488.],
+    ["Airbus A350-900",66.8,64.8,5.96,1.92,220000.,443.,745.,["Qatar Airways","Singapore Airlines","Air India","Delta","Lufthansa","Air France","Emirates"],"airbus",488.],
+    ["Boeing 777-300ER",73.9,64.8,6.2,2.04,285000.,437.,1025.,["Emirates","Air India","Singapore Airlines","United","British Airways","American","Qatar Airways"],"cargo",490.],
+    ["Airbus A380-800",72.7,79.75,7.14,1.86,445000.,845.,1260.,["Emirates","British Airways","Singapore Airlines","Lufthansa","Qatar Airways"],"airbus",490.],
+    ["Boeing 767-300F",54.9,47.6,5.03,1.48,149000.,283.,550.,["UPS","FedEx"],"cargo",459.],
+    ["Boeing 747-400",70.7,64.4,6.50,1.55,329000.,541.,1120.,["Lufthansa","UPS","British Airways","KLM","United"],"cargo",495.]
 ]
 # Body, tail, ribbon, title, lower fuselage, nacelles
 const PAINT={
@@ -50,6 +50,11 @@ var wheels:Node3D
 var flaps:Array=[]
 var spoilers:Array=[]
 var fans:Array=[]
+var fans_blur:Array=[]
+var reversers:Array=[]
+var hubs:Array=[]
+var hub_radius:Array=[]
+var reverse_amount:=0.0
 var elevators:Array=[]
 var ailerons:Array=[]
 var nav:Array=[]
@@ -312,8 +317,53 @@ func turbine(side:float,ratio:float,z:float):
         var fan:=g.finish(self)
         fan.add_child(spinner)
         spinner.position.z=-u*.045
+        var stripe:=MeshInstance3D.new()
+        var stripe_mesh:=BoxMesh.new()
+        stripe_mesh.size=Vector3(u*.055,u*.022,u*.31)
+        stripe.mesh=stripe_mesh
+        var stripe_mat:=StandardMaterial3D.new()
+        stripe_mat.albedo_color=Color("e8edf2")
+        stripe_mat.roughness=.4
+        stripe.material_override=stripe_mat
+        stripe.position=Vector3(0.,u*.166,0.)
+        spinner.add_child(stripe)
         fan.position=P+Vector3.FORWARD*1.202*u
         fans.append(fan)
+        var blur:=MeshInstance3D.new()
+        var blur_mesh:=CylinderMesh.new()
+        blur_mesh.top_radius=u*.795
+        blur_mesh.bottom_radius=u*.795
+        blur_mesh.height=u*.012
+        blur_mesh.radial_segments=32
+        blur.mesh=blur_mesh
+        var blur_mat:=StandardMaterial3D.new()
+        blur_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+        blur_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+        blur_mat.albedo_color=Color(.72,.78,.84,.15)
+        blur_mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+        blur.material_override=blur_mat
+        blur.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        blur.rotation.x=PI*.5
+        blur.position=P+Vector3.FORWARD*1.196*u
+        add_child(blur)
+        fans_blur.append(blur)
+        var sleeve:=MeshInstance3D.new()
+        var sleeve_mesh:=CylinderMesh.new()
+        sleeve_mesh.top_radius=u*1.012
+        sleeve_mesh.bottom_radius=u*1.012
+        sleeve_mesh.height=u*.84
+        sleeve_mesh.radial_segments=28
+        sleeve.mesh=sleeve_mesh
+        var sleeve_mat:=StandardMaterial3D.new()
+        sleeve_mat.albedo_color=colors[5]
+        sleeve_mat.metallic=.28
+        sleeve_mat.roughness=.34
+        sleeve.material_override=sleeve_mat
+        sleeve.rotation.x=PI*.5
+        var base_z:=P.z+u*.28
+        sleeve.position=Vector3(P.x,P.y,base_z)
+        add_child(sleeve)
+        reversers.append({"node":sleeve,"base":base_z,"u":u})
 
 func marker(pos:Vector3,c:Color,flash:bool):
     var light:=MeshInstance3D.new()
@@ -364,9 +414,14 @@ func undercarriage():
                     mat.metallic=.72 if rim else 0.
                     mat.roughness=.28 if rim else .89
                     tire.material_override=mat
-                    wheels.add_child(tire)
-                    tire.position=axle+Vector3.RIGHT*side*h*.58
+                    var hub_node:=Node3D.new()
+                    wheels.add_child(hub_node)
+                    hub_node.position=axle+Vector3.RIGHT*side*h*.58
+                    hub_node.add_child(tire)
+                    tire.position=Vector3.ZERO
                     tire.rotation.z=PI*.5
+                    hubs.append(hub_node)
+                    hub_radius.append(h)
     trunks.finish(wheels)
 
 func animate(dt:float,sim):
@@ -376,6 +431,15 @@ func animate(dt:float,sim):
     for f in spoilers: f.rotation.x=-sim.spoiler_amount*.84
     for f in elevators: f.rotation.x=-sim.stick.y*.38
     for f in ailerons: f.rotation.x=signf(f.position.x)*sim.stick.x*-.38
-    for f in fans: f.rotate_z(dt*((3. if sim.running else 0.)+sim.power*90.))
+    var spin:float=(9. if sim.running else 0.)+sim.power*255.
+    for f in fans: f.rotate_z(dt*spin)
+    for b in fans_blur: b.visible=sim.running and sim.power>.2
+    reverse_amount=move_toward(reverse_amount,1. if sim.ground and sim.reverse and sim.running else 0.,dt*1.6)
+    for r in reversers:
+        var node:MeshInstance3D=r.node
+        node.position.z=float(r.base)+reverse_amount*float(r.u)*.82
+    if sim.ground:
+        for i in hubs.size():
+            hubs[i].rotate_x(-dt*sim.speed/maxf(.22,float(hub_radius[i])))
     for f in nav: f.visible=sim.beacon and fmod(sim.time,1.29)<.114
     for f in steady: f.visible=sim.beacon

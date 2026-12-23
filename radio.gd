@@ -39,8 +39,26 @@ const LINES={
  "alt50": "Fifty.",
  "alt30": "Thirty.",
  "alt20": "Twenty.",
- "alt10": "Ten."
+ "alt10": "Ten.",
+ "boarding": "Coastal two three, Bay Ground. Boarding is under way at Gate Alpha one. Call me when you are ready for pushback.",
+ "boarded": "Coastal two three, Bay Ground. Doors closed. Report ready for pushback.",
+ "pushback": "Coastal two three, Bay Ground. Pushback approved. Face south on Alpha.",
+ "pushback_done": "Coastal two three, Bay Ground. Pushback complete. Start engines and taxi on Alpha to runway three six.",
+ "hold_short": "Coastal two three, Bay Ground. Hold short of runway three six. Contact Tower one one eight decimal seven.",
+ "pilot_hold": "Tower, Coastal two three. Holding short of runway three six, ready for departure.",
+ "takeoff_clearance": "Coastal two three, Bay Tower. Runway three six, cleared for takeoff. Wind calm.",
+ "taxi_in": "Coastal two three, Bay Ground. Taxi to Gate Alpha one. Welcome home.",
+ "gate_arrived": "Coastal two three, Bay Ground. Chocks on. Engines off. Flight complete.",
+ "cabin_board": "Ladies and gentlemen, welcome aboard SkyRealism flight two three to Meridian Bay. Please stow your cabin baggage and fasten your seat belts.",
+ "cabin_ready": "Cabin crew, doors for departure. Ladies and gentlemen, this is your captain speaking. We are ready for pushback.",
+ "cabin_takeoff": "Cabin crew, take your seats for departure. We are cleared for takeoff.",
+ "cabin_climb": "Ladies and gentlemen, we have reached our cruising altitude. You may now use your electronic devices.",
+ "cabin_descent": "Ladies and gentlemen, we are beginning our descent into Meridian Bay. Please return to your seats.",
+ "cabin_landed": "Ladies and gentlemen, we have landed at Meridian Bay. Please remain seated until the seat belt sign is switched off.",
+ "cabin_arrive": "Welcome to Meridian Bay. Please take all personal belongings with you. We hope to see you again soon."
 }
+const ATC_REPLIES=["delivery","cleared","depart","climbing","arrival","contact","outside","landed","parked","missed","gear","wait","traffic","wind","mist","rain","storm","snow","cloud","boarding","boarded","pushback","pushback_done","hold_short","takeoff_clearance","taxi_in","gate_arrived"]
+const GROUND_LINES=["boarding","boarded","pushback","pushback_done","hold_short","taxi_in","gate_arrived"]
 
 const WX=["wind","cloud","rain","storm","mist","snow"]
 var engines:AudioStreamPlayer
@@ -48,6 +66,8 @@ var rumble:AudioStreamPlayer
 var wind:AudioStreamPlayer
 var noise:AudioStreamPlayer
 var ground:AudioStreamPlayer
+var whine:AudioStreamPlayer
+var chime:AudioStreamPlayer
 var radio:AudioStreamPlayer
 var callout:AudioStreamPlayer
 var samples:={}
@@ -89,6 +109,7 @@ func ambience(style:int):
         if style==0: out=.21*sin(67*t)+.074*sin(134*t)+.026*sin(819*t)+v*.3
         if style==2: out=.57*v+.118*white
         if style==3: out=1.05*v+.307*sin(44*t)*exp(-fmod(t,PI)*4)
+        if style==4: out=.11*sin(1420*t)+.055*sin(2840*t)+.035*sin(710*t)+.02*sin(120*t)+v*.18
         data.encode_s16(n*2,int(clampf(out,-1,1)*32000))
     sounds.data=data
     var obj=player()
@@ -107,6 +128,29 @@ func _ready():
     wind=ambience(1)
     noise=ambience(2)
     ground=ambience(3)
+    whine=ambience(4)
+    chime=player()
+    chime.stream=chime_sound()
+    chime.volume_db=-9.
+
+func chime_sound():
+    var sounds:=AudioStreamWAV.new()
+    sounds.mix_rate=22050
+    sounds.format=AudioStreamWAV.FORMAT_16_BITS
+    var total:=int(sounds.mix_rate*1.05)
+    var data:=PackedByteArray()
+    data.resize(total*2)
+    for n in total:
+        var t:=float(n)/sounds.mix_rate
+        var out:=0.
+        if t<.45:
+            out=.34*sin(TAU*783.99*t)*exp(-t*5.5)+.11*sin(TAU*1567.98*t)*exp(-t*9.)
+        else:
+            var u:=t-.45
+            out=.34*sin(TAU*659.25*u)*exp(-u*5.)+.11*sin(TAU*1318.5*u)*exp(-u*9.)
+        data.encode_s16(n*2,int(clampf(out,-1,1)*32000))
+    sounds.data=data
+    return sounds
 
 func silence():
     for p in get_children(): p.stream_paused=true
@@ -120,6 +164,7 @@ func launch(engine:String):
     engines.play()
     radio.stop()
     callout.stop()
+    chime.stop()
     pending.clear()
     next=16.
     due=.57
@@ -136,7 +181,12 @@ func request(s,key:String):
     match key:
         "clear":
             if s.ground:
-                pending.append_array(["pilot1","delivery"])
+                if s.gate_mode and s.gate_stage==4:
+                    s.request_clearance()
+                elif s.gate_mode and s.gate_stage==1:
+                    s.start_pushback()
+                else:
+                    pending.append_array(["pilot1","delivery"])
             else:
                 var result:="outside"
                 if s.final_cone():
@@ -181,6 +231,8 @@ func tick(s):
     noise.pitch_scale=1.3 if s.weather==2 else .92
     ground.volume_db=db-37.+24.*minf(1.,v*2.) if s.ground and s.speed>2 else -70.
     ground.pitch_scale=clampf(.42+v,.5,1.7)
+    whine.volume_db=db-42.+27.*power if s.running else -70.
+    whine.pitch_scale=.45+.9*power
     radio.volume_db=-15. if callout.playing else -1.
     for key in s.actions:
         if key.begins_with("alt"): play_warning(key)
@@ -213,11 +265,25 @@ func tick(s):
         var key:String=pending.pop_front()
         var pilot:=key.begins_with("pilot")
         var other:=key.begins_with("jet")
-        speaker="COASTAL 23" if pilot else ("TRAFFIC" if other else ("BAY DEPARTURE" if key in ["depart","climbing","other2"] else ("BAY APPROACH" if key in ["outside","arrival","missed"] else "BAY TOWER")))
-        if not pilot and not other and key not in ["other","other2","repeat"]: previous=key
+        if pilot:
+            speaker="COASTAL 23"
+        elif other:
+            speaker="TRAFFIC"
+        elif key.begins_with("cabin_"):
+            speaker="CABIN CREW"
+        elif key in GROUND_LINES:
+            speaker="BAY GROUND"
+        elif key in ["depart","climbing","other2"]:
+            speaker="BAY DEPARTURE"
+        elif key in ["outside","arrival","missed"]:
+            speaker="BAY APPROACH"
+        else:
+            speaker="BAY TOWER"
+        if key in ATC_REPLIES: previous=key
         caption=LINES[key]
         radio.stream=samples[key]
         radio.play()
+        if key.begins_with("cabin_"): chime.play()
         due=s.time+radio.stream.get_length()+.31
         stamp=due+.5
 

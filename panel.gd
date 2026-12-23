@@ -125,7 +125,7 @@ func desk():
     var cw:=405.
     icon(Vector2(x+19,55+y),39,LIME)
     label("SkyRealism",x+52,54+y,31,WHITE,191,0,true)
-    label("F S    /    0 2",x+250,55+y,14,AQUA,151)
+    label("F S    /    0 4",x+250,55+y,14,AQUA,151)
     label("M E R I D I A N    B A Y",x,140+y,18,LIME,399,0,true)
     label("Flight deck",x-3,193+y,54,WHITE,421,0,true)
     selector("prev","next","AIRCRAFT    /    %02d  OF  08"%(root.airframe+1),Jet.FLEET[root.airframe][0],x,246+y,cw)
@@ -156,6 +156,22 @@ func desk():
         label(row[0],posx,615+y,14,MIST,116,2,true)
         label(row[1],posx,647+y,26,WHITE,116,2,true)
         posx+=140.
+    var info:Dictionary=root.globe.route_info(root.airframe)
+    hit("globe_route",w-pad-401.,664+y,420,38)
+    label("ROUTE   MBY  >  %s   •   %s NM   •   %s"%[info.code,nm_text(info.nm),time_text(info.minutes)],w-pad-401.,678+y,15,AQUA,420,2,true)
+
+func nm_text(value:float)->String:
+    var txt:=str(roundi(value))
+    var out:=""
+    while txt.length()>3:
+        out=","+txt.right(3)+out
+        txt=txt.left(txt.length()-3)
+    return txt+out
+
+func time_text(minutes:float)->String:
+    var m:=roundi(minutes)
+    if m>=60: return "%d h %02d m"%[m/60,m%60]
+    return "%d m"%m
 
 func selector(pk:String,nk:String,tag:String,value:String,x:float,y:float,bw:float):
     box(x,y,bw,80,Color("172d41cc"),11,Color("b7dbfc43"))
@@ -193,6 +209,66 @@ func precipitation():
         draw_circle(pivot+b*245,6.,MIST)
     if root.world.flash>0: draw_rect(Rect2(0,0,w,h),Color(.87,.92,1.,.48*root.world.flash))
 
+func bar(x:float,y:float,bw:float,bh:float,frac:float,col:Color):
+    box(x,y,bw,bh,Color("112334"),bh*.5)
+    var fill:=clampf(frac,0.,1.)
+    if fill>.02: box(x,y,maxf(bh,bw*fill),bh,col,bh*.5)
+
+func gate_panel():
+    if not s.gate_mode or root.screen!="" or not root.show_hud: return
+    var gx:=pad+(226. if root.map_visible else 0.)
+    var gy:=139.
+    var bw:=272.
+    var stage:int=s.gate_stage
+    var tall:=stage<=2
+    var stage_name:String=Flight.GATE_STAGES[stage]
+    if stage==6: stage_name="Rollout complete" if s.status==6 else "Gate to gate"
+    box(gx,gy,bw,190. if tall else 98.,SHADE,13,Color("b7deef45"))
+    label("GATE A01   •   "+stage_name.to_upper(),gx+12,gy+20,13,AQUA,bw-24,0,true)
+    if tall:
+        bar(gx+12,gy+34,bw-24,9,s.boarding,LIME)
+        label("BOARDING  %d%%"%roundi(s.boarding*100.),gx+12,gy+58,12,WHITE,bw-24)
+        bar(gx+12,gy+68,bw-24,9,s.baggage,AQUA)
+        label("BAGGAGE  %d%%"%roundi(s.baggage*100.),gx+12,gy+92,12,WHITE,bw-24)
+        if stage==0:
+            button("fast","FAST x8" if not s.services_fast else "FAST x1",gx+12,gy+132,132,44,s.services_fast,15)
+            button("finish","COMPLETE",gx+152,gy+132,bw-164,44,false,15)
+        elif stage==1:
+            button("pushback","PUSHBACK",gx+12,gy+134,bw-24,42,true,17)
+            if not s.running: label("Start engines with SYS during pushback",gx+12,gy+118,12,MIST,bw-24)
+        else:
+            bar(gx+12,gy+106,bw-24,9,s.pushback_t,LIME)
+            label("PUSHBACK IN PROGRESS  %d%%"%roundi(s.pushback_t*100.),gx+12,gy+132,12,WHITE,bw-24)
+    else:
+        match stage:
+            3:
+                label("Taxi south on Alpha to runway 36",gx+12,gy+48,15,WHITE,bw-24)
+                label("Steer with the stick or RUD. Keep speed low.",gx+12,gy+72,12,MIST,bw-24)
+            4:
+                button("clearance","REQUEST TAKEOFF",gx+12,gy+50,bw-24,40,true,15)
+            5:
+                label("Cleared for takeoff   •   Line up on runway 36",gx+12,gy+52,14,WHITE,bw-24)
+            6:
+                if s.status==6:
+                    button("taxi_in","TAXI TO GATE A01",gx+12,gy+50,bw-24,40,true,15)
+                else:
+                    label("Climb, cruise and return to Meridian Bay",gx+12,gy+52,13,MIST,bw-24)
+            7:
+                label("Taxiing to Gate A01",gx+12,gy+50,15,WHITE,bw-24)
+            8:
+                label("Gate arrival complete   •   Landing %d / 100"%maxi(s.score,0),gx+12,gy+50,14,LIME,bw-24)
+                label("Gate to gate  %02d:%02d"%[int(s.time/60.),int(s.time)%60],gx+12,gy+76,13,WHITE,bw-24)
+
+func globe_map():
+    var p:=Vector2(pad+103,h-438)
+    box(p.x-105,p.y-117,210,232,Color("051420e9"),16,Color("82b8d866"))
+    draw_texture_rect(root.globe.texture(),Rect2(p.x-99,p.y-111,198,198),false)
+    hit("globe_drag",p.x-105,p.y-93,210,176)
+    button("globe","PLAN",p.x-99,p.y-111,62,26,false,12)
+    button("globe_route","ROUTE",p.x+35,p.y-111,64,26,false,12)
+    var info:Dictionary=root.globe.route_info(s.kind)
+    centre("MBY > %s   •   %s NM   •   %s"%[info.code,nm_text(info.nm),time_text(info.minutes)],p.x,p.y+101,11,WHITE,192,true)
+
 func moving_map():
     var p:=Vector2(pad+103,h-438)
     var pos:=Vector2(s.pos.x,s.pos.z)
@@ -221,6 +297,7 @@ func moving_map():
     poly([own+b*10.,own-b*6.+r*6.,own-b*3.,own-b*6.-r*6.],AQUA)
     var bearing:=roundi(fposmod(rad_to_deg(s.course_to_strip()),360))%360
     centre("%03d°     •     %.1f NM"%( [bearing,s.distance_nm()] ),p.x,p.y+101,13,WHITE,191,true)
+    button("globe","GLOBE",p.x-99,p.y-112,66,26,false,12)
 
 func window_frame():
     for i in 3:
@@ -287,6 +364,7 @@ func cockpit():
                     if reading>=0:
                         centre(roundi(reading),p.x+d*69,p.y+42-j*21,14 if j==2 else 10,LIME if j==2 else WHITE,38.,j==2)
             centre("ILS" if s.ils else ("AP 1" if s.ap else "MAN"),p.x,y+93,12,LIME)
+            centre("GW %.0f t   FUEL %d%%"%[s.mass/1000.,roundi(100.-minf(95.,s.time*(.02+.16*s.power)))],p.x,y+215,11,AQUA,186)
         if i==1:
             var p:=Vector2(x+95,y+175)
             for n in [39,70,88]:
@@ -302,24 +380,29 @@ func cockpit():
             draw_circle(end,3.,LIME)
             poly([p+Vector2(0,-10),p+Vector2(-5,6),p,p+Vector2(5,6)],WHITE)
             centre("%03d"%roundi(fposmod(rad_to_deg(s.hdg),360.)),p.x,y+103,16,LIME)
+            centre("GS %03d   TAS %03d"%[roundi(s.ground_speed*1.94384),roundi(s.speed*1.94384)],p.x,y+86,10,AQUA,160)
             centre("RW36     %.1f NM"%s.distance_nm(),p.x,y+215,14,AQUA)
         if i==2:
             for j in 2:
                 var p:=Vector2(x+52+85*j,y+139)
                 draw_arc(p,27,-PI*.98,.043,32,GREY,4.,true)
                 draw_arc(p,27,-PI*.98,-PI*.98+PI*float(s.power),32,LIME,4.,true)
-                centre("%02.1f"%(s.power*100.),p.x,p.y,16,LIME)
+                centre("%02.1f"%(s.power*96.+4. if s.running else 0.),p.x,p.y,16,LIME)
                 centre("N1  •  %d"%(j+1),p.x,p.y-40,11,MIST)
             label("GEAR",x+15,y+170,13,MIST)
             label("DOWN" if s.gear else "UP",x+93,y+170,14,LIME)
             label("FLAPS",x+15,y+190,13,MIST)
             label(["0","1","2","FULL"][s.flap],x+93,y+190,14,LIME)
             centre("SPEED BRAKE" if s.spoilers else ("ENG NORMAL" if s.running else "ENG OFF"),x+96,y+214,12,AMBER if s.spoilers else LIME)
+    hit("ap",mid-464,y,928,65)
+    hit("map",mid-98,y+72,200,165)
+    hit("systems",mid+109,y+72,200,165)
     for j in [-1,1]:
         var px:float=mid+j*355
         for n in 4:
             box(px-15,y+92+n*33,30,18,edge,3,steel)
             line(Vector2(px-7,y+101+n*33),Vector2(px+7,y+101+n*33),AMBER if n==0 else MIST,1.6)
+        hit("gear" if j==-1 else "flap",px-24,y+86,48,110)
 
 func hud():
     var speed:float=s.speed*1.943844
@@ -346,7 +429,10 @@ func hud():
         label(text,mid-wide*.5+159,110,17,WHITE,wide-174)
     button("map","MAP",pad,83,74,44,root.map_visible,16)
     button("systems","SYS",pad+81,83,74,44,false,16)
-    if root.map_visible: moving_map()
+    if root.map_visible:
+        if root.globe_visible: globe_map()
+        else: moving_map()
+    gate_panel()
     if s.camera==0:
         var p:=Vector2(mid,h*.345)
         for d in [-1,1]:
@@ -454,10 +540,10 @@ func sheet(page:String):
     if page=="pause":
         label(Jet.FLEET[s.kind][0]+"   /   "+root.plane.scheme,x+32,y+137,25,WHITE,680,0,true)
         label(Flight.STATES[s.status]+"      •      "+Flight.WEATHERS[s.weather]+"      •      "+clock_text()+"      •      %.1f NM flown"%(s.total_distance/1852.),x+32,y+177,18,MIST)
-        var opts:=[["sound","Sound",not root.radio.muted],["guides","Hints",root.help],["tilt","Tilt control",root.tilt],["help","How to fly",false],["credits","Credits",false],["conditions","Weather & time",false]]
-        for i in 6:
+        var opts:=[["sound","Sound",not root.radio.muted],["guides","Hints",root.help],["tilt","Tilt control",root.tilt],["help","How to fly",false],["credits","Credits",false],["conditions","Weather & time",false],["quality","Graphics: "+root.QUALITY_NAMES[root.quality],false]]
+        for i in opts.size():
             button(opts[i][0],opts[i][1],x+31+(i%3)*238,y+222+floori(i/3.)*70,228,60,opts[i][2])
-        label("Hold the phone at a comfortable angle as you resume to calibrate tilt.",x+32,y+399,17,MIST,700)
+        label("Tilt calibrates when you resume.",x+32,y+408,16,MIST,700)
         button("menu","Flight deck",x+31,y+450,347,64)
         button("start","Restart flight",x+390,y+450,347,64)
     elif page=="failed":
@@ -476,24 +562,24 @@ func sheet(page:String):
         centre("Local time   "+clock_text()+"         Wind   %d kt         Runway   36"%roundi(s.wind.length()*1.94),mid,y+493,18,AQUA,701)
     elif page=="help":
         var lines:=[
-            ["01   TAKEOFF","Raise THR to 100%. At the shown speed, pull the left stick down."],
-            ["02   CLIMB","Release gently. Tap Gear once, then cycle Flaps to 0 as you climb."],
-            ["03   TURN","Move the stick left or right to bank. RUD steers the nose."],
+            ["01   GATE DEPARTURE","Choose Gate departure. Finish boarding, push back, start engines and taxi."],
+            ["02   TAKEOFF","At the hold short line tap REQUEST TAKEOFF. Raise THR and pull the stick."],
+            ["03   CLIMB AND TURN","Release gently. Retract Gear and Flaps. Move the stick to bank."],
             ["04   AUTOPILOT","Select AP and Hold targets. Move the stick to take manual control."],
             ["05   LANDING","Start on Final approach to watch auto land. Take over when ready."],
-            ["06   ROLLOUT","Touch down gently with gear down. Use BRAKE and REV to stop."],
-            ["07   EXTRAS","ATC opens the radio. Tap the weather or camera name to change it."]]
+            ["06   GATE ARRIVAL","Brake to a stop after touchdown, then tap TAXI TO GATE to park."],
+            ["07   EXTRAS","ATC opens the radio. MAP switches between plan and 3D globe. SYS has systems."]]
         for i in 7:
             label(lines[i][0],x+32,y+128+i*57,14,AQUA,666,0,true)
             label(lines[i][1],x+32,y+152+i*57,19,WHITE,700)
     elif page=="credits":
         var entries:=[
-            ["SkyRealism Bay   /   0.2","Original 3D models and fictional airport. For entertainment only."],
+            ["SkyRealism Bay   /   0.4","Original 3D models, airport and Earth globe. For entertainment only."],
+            ["Earth map   •   Natural Earth 1:110m land and lakes","Public domain    /    naturalearthdata.com"],
             ["Start einer Airbus A320 (Air Berlin)   •   Frank Schwichtenberg (Huhu Uet)","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
             ["Boeing 737, stationair, taxiën en vliegen   •   Beeld en Geluid","737 loop licensed CC BY-SA 3.0    /    creativecommons.org/licenses/by-sa/3.0/"],
             ["UPS N309UP 767-300ER Takeoff Portland Airport (PDX)   •   PDX Aviation","CC BY 3.0    /    creativecommons.org/licenses/by/3.0/"],
-            ["Wikimedia Commons audio   •   Source links in the project README","Edited, filtered, looped and pitched in flight. Piper voices John and LJSpeech."],
-            ["Godot Engine   •   godotengine.org/license/","Aircraft and airline names belong to their owners. No affiliation or endorsement."]]
+            ["Godot Engine   •   godotengine.org/license/","ATC and cabin voices: Piper John and LJSpeech. Names belong to their owners."]]
         for i in entries.size():
             label(entries[i][0],x+32,y+137+i*67,18,WHITE,700,0,true)
             label(entries[i][1],x+32,y+163+i*67,16,MIST,700)
@@ -538,6 +624,9 @@ func drag(id:int,p:Vector2):
             root.orbit.x-=(p.x-startpos[id].x)*.006
             root.orbit.y=clampf(root.orbit.y+(p.y-startpos[id].y)*.006,-1.13,1.27)
             startpos[id]=p
+        "globe_drag":
+            root.globe.rotate_by(p.x-startpos[id].x,p.y-startpos[id].y)
+            startpos[id]=p
 
 func release(id:int,p:Vector2):
     if not held.has(id): return
@@ -547,7 +636,7 @@ func release(id:int,p:Vector2):
     match key:
         "stick": root.s.stick=Vector2.ZERO
         "left","right": root.s.yaw=0.
-        "power","orbit": pass
+        "power","orbit","globe_drag": pass
         _:
             if buttons.has(key) and buttons[key].grow(10.).has_point(p):
                 root.act(key.trim_suffix("body"))

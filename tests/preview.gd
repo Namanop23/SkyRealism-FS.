@@ -74,6 +74,37 @@ func tour():
     await capture("credits")
     scene.act("back")
     scene.act("menu")
+    scene.mode=3
+    scene.weather=0
+    scene.hour=1
+    scene.airframe=0
+    scene.start()
+    await create_timer(.6).timeout
+    await capture("gate_boarding")
+    scene.act("finish")
+    scene._physics_process(1./60)
+    scene.act("pushback")
+    scene.act("engine")
+    for n in 190: scene._physics_process(1./60)
+    await create_timer(.2).timeout
+    await capture("gate_pushback")
+    scene.act("menu")
+    scene.mode=2
+    scene.weather=1
+    scene.hour=1
+    scene.airframe=2
+    scene.start()
+    scene.act("map")
+    scene.act("globe")
+    for n in 4: scene._physics_process(1./60)
+    await create_timer(.5).timeout
+    await capture("globe")
+    scene.act("globe")
+    scene.act("view1")
+    await create_timer(.3).timeout
+    await capture("cockpit")
+    scene.act("back")
+    scene.act("menu")
     for k in 8:
         scene.airframe=k
         scene.mode=k%3

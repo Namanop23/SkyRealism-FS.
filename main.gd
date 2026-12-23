@@ -4,11 +4,14 @@ const Jet=preload("res://jet.gd")
 const World=preload("res://world.gd")
 const Radio=preload("res://radio.gd")
 const DeckUI=preload("res://panel.gd")
+const Globe=preload("res://globe.gd")
 const HOURS=[6.45,11.6,17.51,22.25]
 const TIMES=["Dawn","Day","Sunset","Night"]
+const QUALITY_NAMES=["Performance","Balanced","High"]
 var world=World.new()
 var s=Flight.new()
 var radio=Radio.new()
+var globe=Globe.new()
 var plane
 var view:=Camera3D.new()
 var panel
@@ -23,6 +26,8 @@ var t:=0.
 var orbit:=Vector2(-2.24,.22)
 var flyby_set:=false
 var map_visible:=false
+var globe_visible:=false
+var quality:=1
 var tilt:=false
 var trim:=Vector3.ZERO
 var help:=true
@@ -33,6 +38,8 @@ var evolving:=false
 func _ready():
     add_child(world)
     world.setup()
+    add_child(globe)
+    globe.setup()
     add_child(view)
     view.near=.56
     view.far=29000
@@ -43,8 +50,17 @@ func _ready():
     add_child(panel)
     panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     load_preferences()
+    apply_quality()
     open_desk()
     print("SkyRealism Bay flight deck loaded")
+
+func apply_quality():
+    var scale:float=[.72,.85,1.02][quality]
+    var msaa:int=[Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
+    var shadow:int=[1024,2048,4096][quality]
+    get_viewport().scaling_3d_scale=scale
+    get_viewport().msaa_3d=msaa
+    RenderingServer.directional_shadow_atlas_set_size(shadow,true)
 
 func load_preferences():
     var cfg:=ConfigFile.new()
@@ -56,6 +72,7 @@ func load_preferences():
     mode=clampi(int(cfg.get_value("deck","mode",0)),0,3)
     selected_rate=clampi(int(cfg.get_value("deck","rate",1)),0,3)
     evolving=bool(cfg.get_value("deck","dynamic",false))
+    quality=clampi(int(cfg.get_value("deck","quality",1)),0,2)
     tilt=bool(cfg.get_value("controls","tilt",false))
     help=bool(cfg.get_value("controls","guides",true))
 
@@ -65,6 +82,7 @@ func save_preferences():
         cfg.set_value("deck",key,get(key))
     cfg.set_value("deck","rate",selected_rate)
     cfg.set_value("deck","dynamic",evolving)
+    cfg.set_value("deck","quality",quality)
     cfg.set_value("controls","tilt",tilt)
     cfg.set_value("controls","guides",help)
     cfg.save("user://flight_preferences.cfg")
@@ -156,6 +174,7 @@ func _process(dt):
     if not in_flight: s.time=t
     world.tick(s,dt)
     position_camera(dt)
+    globe.set_active(in_flight and map_visible and globe_visible and screen=="")
     panel.queue_redraw()
 
 func position_camera(dt:float):
@@ -244,8 +263,26 @@ func act(key:String):
             tilt=not tilt
         "guides": help=not help
         "map": map_visible=not map_visible
+        "globe":
+            map_visible=true
+            globe_visible=not globe_visible
+            if globe_visible:
+                globe.face_home()
+                globe.set_route(globe.dest)
+        "globe_route": globe.set_route(globe.dest+1)
+        "pushback": s.start_pushback()
+        "clearance": s.request_clearance()
+        "finish": s.finish_services()
+        "fast":
+            s.services_fast=not s.services_fast
+            s.tell("Ground services x8" if s.services_fast else "Ground services x1",2.)
+        "taxi_in": s.start_taxi_in()
+        "quality":
+            quality=(quality+1)%3
+            apply_quality()
+            save_preferences()
         "engine":
-            if s.ground and s.speed<3.:
+            if s.ground and (s.speed<3. or (s.gate_mode and s.gate_stage==2)):
                 s.running=not s.running
                 s.gas=0.
                 s.reverse=false

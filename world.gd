@@ -29,6 +29,16 @@ var obstacles:={}
 var noise_texture:=NoiseTexture2D.new()
 var field:MeshInstance3D
 var plane_light:=SpotLight3D.new()
+var gate_root:Node3D
+var gate_bridge:MeshInstance3D
+var gate_bus:MeshInstance3D
+var gate_loader:MeshInstance3D
+var gate_cases:Array=[]
+var gate_fuel:MeshInstance3D
+var gate_catering:MeshInstance3D
+var gate_tug:MeshInstance3D
+var gate_cones:MeshInstance3D
+var gate_dock:=0.0
 
 func setup():
     rng.seed=81172
@@ -66,6 +76,11 @@ func setup():
     env.fog_enabled=true
     env.fog_sky_affect=.04
     env.fog_aerial_perspective=.23
+    env.fog_sun_scatter=.22
+    env.adjustment_enabled=true
+    env.adjustment_contrast=1.07
+    env.adjustment_saturation=1.1
+    env.adjustment_brightness=1.01
     var world:=WorldEnvironment.new()
     world.environment=env
     add_child(world)
@@ -84,6 +99,7 @@ func setup():
     coast()
     airport()
     town()
+    gate_services()
     for i in 4:
         var jet:=Jet.new()
         add_child(jet)
@@ -129,10 +145,10 @@ func coast():
             var c:Vector3=previous[i+77]
             var h:float=(d.y+c.y+b.y+a.y)*.25
             if maxf(maxf(a.y,b.y),maxf(c.y,d.y))<-5.: continue
-            var base:Color=Color("838958").lerp(Color("405b50"),smoothstep(0,150.,h))
-            base=base.lerp(Color("817d78"),smoothstep(200,470,h)).lerp(Color("e8edf5"),smoothstep(515,689,h))
-            if h<-2.7: base=Color("c4b187")
-            base=base.lightened(rng.randf()*.054)
+            var base:Color=Color("5d7742").lerp(Color("2f4a3b"),smoothstep(0,150.,h))
+            base=base.lerp(Color("716f66"),smoothstep(175,440,h)).lerp(Color("e8edf5"),smoothstep(545,689,h))
+            if h<-2.7: base=Color("bfa97c")
+            base=base.lightened(rng.randf()*.062)
             g.quad(a,b,d,d,base)
             g.quad(a,d,c,c,base.darkened(.024))
         previous=line
@@ -292,7 +308,7 @@ func town():
                 var h:=rng.randf_range(9.,38.)+rng.randf_range(11.,242.)*density
                 var w:=rng.randf_range(34,74)
                 var l:=rng.randf_range(44,91)
-                var c:=Color("54718d").lerp(Color("c2b7a7"),rng.randf())
+                var c:=Color("3c556c").lerp(Color("9a9388"),rng.randf())
                 var wall_width:=rng.randf_range(.92,1.38)
                 var wall_depth:=rng.randf_range(.85,1.315)
                 w*=wall_width
@@ -382,6 +398,164 @@ func tick(s,dt:float):
     if plane_light.visible:
         plane_light.position=s.pos+Vector3(0,-.6,0)
         plane_light.rotation=Vector3(-.104,-s.hdg,0.)
+    update_gate(s,dt)
+
+func gate_services():
+    gate_root=Node3D.new()
+    add_child(gate_root)
+    # Air bridge stretches from the terminal to the forward door.
+    var g:=Geo.new()
+    g.box(Vector3(13,0,0),Vector3(26,2.5,3.1),Color("d7dde1"))
+    g.box(Vector3(13,.45,0),Vector3(26,.9,3.16),Color("34566c"))
+    g.box(Vector3(13,.45,1.58),Vector3(26,.16,.12),Color("9aa6ae"))
+    g.box(Vector3(13,.45,-1.58),Vector3(26,.16,.12),Color("9aa6ae"))
+    for k in 4:
+        g.box(Vector3(4.5+k*5.6,-2.5,1.45),Vector3(.4,5.,.4),Color("7c8791"))
+        g.box(Vector3(4.5+k*5.6,-2.5,-1.45),Vector3(.4,5.,.4),Color("7c8791"))
+        g.box(Vector3(4.5+k*5.6,-5.,1.45),Vector3(.95,.45,.66),Color("2b3036"))
+        g.box(Vector3(4.5+k*5.6,-5.,-1.45),Vector3(.95,.45,.66),Color("2b3036"))
+    gate_bridge=g.finish(gate_root,true,true)
+    gate_bridge.position=Vector3(-354,4.,0)
+    # Passenger bus.
+    g=Geo.new()
+    g.box(Vector3(0,1.85,0),Vector3(9.6,2.7,2.7),Color("f1f3f4"))
+    g.box(Vector3(0,2.35,0),Vector3(9.2,1.05,2.74),Color("27475e"))
+    g.box(Vector3(0,.6,0),Vector3(9.5,.6,2.66),Color("2f6fae"))
+    for k in 3:
+        for side in [-1,1]:
+            g.box(Vector3(-2.9+k*2.9,.42,side*1.3),Vector3(1.05,1.05,.4),Color("1b2026"))
+    gate_bus=g.finish(gate_root,true,true)
+    # Fuel tanker.
+    g=Geo.new()
+    g.box(Vector3(-.9,1.75,0),Vector3(7.2,2.2,2.5),Color("e9ebec"))
+    g.box(Vector3(-.9,2.55,0),Vector3(6.4,.35,2.1),Color("d6dde1"))
+    g.box(Vector3(3.2,1.55,0),Vector3(1.9,2.0,2.3),Color("c33a32"))
+    g.box(Vector3(3.35,2.,0),Vector3(1.2,.7,2.34),Color("22384a"))
+    for z in [-1.25,1.25]:
+        for x in [-2.6,2.9]:
+            g.box(Vector3(x,.5,z),Vector3(1.15,1.15,.4),Color("1b2026"))
+    gate_fuel=g.finish(gate_root,true,true)
+    # Catering truck with raised body.
+    g=Geo.new()
+    g.box(Vector3(0,.75,0),Vector3(6.4,1.,2.4),Color("eef0f1"))
+    g.box(Vector3(-1.1,2.95,0),Vector3(4.4,2.5,2.5),Color("f5f6f7"))
+    g.box(Vector3(-1.1,3.25,0),Vector3(4.2,.65,2.54),Color("2b6fa9"))
+    g.box(Vector3(2.35,1.45,0),Vector3(1.7,1.8,2.2),Color("dfe3e6"))
+    g.box(Vector3(2.5,1.9,0),Vector3(1.,.65,2.24),Color("22384a"))
+    for z in [-1.15,1.15]:
+        for x in [-2.,2.1]:
+            g.box(Vector3(x,.46,z),Vector3(1.05,1.05,.38),Color("1b2026"))
+    gate_catering=g.finish(gate_root,true,true)
+    # Baggage belt loader.
+    g=Geo.new()
+    g.box(Vector3(0,.8,0),Vector3(5.6,1.2,2.1),Color("d5dade"))
+    g.box(Vector3(1.6,2.05,0),Vector3(1.9,1.4,2.0),Color("e6e9eb"))
+    g.box(Vector3(1.75,2.45,0),Vector3(1.1,.6,2.06),Color("20384c"))
+    g.box(Vector3(.2,1.25,0),Vector3(5.2,.22,1.1),Color("31373d"))
+    for z in [-1.05,1.05]:
+        for x in [-1.8,1.6]:
+            g.box(Vector3(x,.44,z),Vector3(.95,.95,.36),Color("1b2026"))
+    gate_loader=g.finish(gate_root,true,true)
+    gate_loader.position=Vector3(-262,0,5.3)
+    g=Geo.new()
+    g.beam(Vector3(3.1,1.5,0),Vector3(-1.4,4.2,0),1.1,.22,Color("3a4046"))
+    g.beam(Vector3(3.1,1.58,0),Vector3(-1.4,4.28,0),.8,.08,Color("6e777f"))
+    g.beam(Vector3(1.,.8,1.05),Vector3(1.,2.4,1.05),.14,.14,Color("88929a"))
+    g.beam(Vector3(1.,.8,-1.05),Vector3(1.,2.4,-1.05),.14,.14,Color("88929a"))
+    var belt:=g.finish(gate_loader,true,true)
+    belt.name="belt"
+    for i in 8:
+        var case_geo:=Geo.new()
+        var col:Color=Color("7c5b39").lerp(Color("3d5f86"),fmod(i*.37,1.))
+        case_geo.box(Vector3.ZERO,Vector3(.62,.42,.44),col)
+        case_geo.box(Vector3(0,.18,0),Vector3(.2,.06,.22),Color("20252a"))
+        var item:=case_geo.finish(self,true,false)
+        gate_cases.append(item)
+    # Pushback tug.
+    g=Geo.new()
+    g.box(Vector3(0,.82,0),Vector3(2.6,1.2,5.8),Color("e7b62c"))
+    g.box(Vector3(0,1.62,-.3),Vector3(2.3,1.3,2.3),Color("e7b62c"))
+    g.box(Vector3(0,1.9,-.9),Vector3(2.34,.72,.2),Color("22384a"))
+    g.box(Vector3(0,1.9,.86),Vector3(2.34,.62,.2),Color("22384a"))
+    g.box(Vector3(0,2.34,-.3),Vector3(1.4,.2,1.4),Color("ff8f2e"))
+    for z in [-1.9,1.9]:
+        for x in [-1.32,1.32]:
+            g.box(Vector3(x,.52,z),Vector3(.42,1.05,1.05),Color("1b2026"))
+    gate_tug=g.finish(self,true,true)
+    gate_tug.visible=false
+    # Parking cones around the stand.
+    g=Geo.new()
+    for p in [Vector2(-312,10),Vector2(-312,-10),Vector2(-285,11),Vector2(-285,-11),Vector2(-258,10),Vector2(-258,-10)]:
+        g.box(Vector3(p.x,.42,p.y),Vector3(.42,.85,.42),Color("ff7a24"))
+        g.box(Vector3(p.x,.58,p.y),Vector3(.44,.16,.44),Color("f4f4f4"))
+        g.box(Vector3(p.x,.04,p.y),Vector3(.75,.08,.75),Color("30343a"))
+    gate_cones=g.finish(self,true,false)
+    gate_cones.visible=false
+    var sign:=Label3D.new()
+    sign.text="A01"
+    sign.font_size=140
+    sign.pixel_size=.036
+    sign.modulate=Color("f7f2d8")
+    sign.outline_size=0
+    sign.position=Vector3(-340,8.6,-36)
+    sign.rotation.y=PI*.5
+    add_child(sign)
+    var sign_box:=Geo.new()
+    sign_box.box(Vector3(-340.4,8.6,-36),Vector3(.4,5.2,9.6),Color("102532"))
+    sign_box.box(Vector3(-340.1,8.6,-36),Vector3(.1,4.5,8.6),Color("183a4e"))
+    sign_box.finish(self,true,false)
+    gate_root.visible=true
+
+func update_gate(s,dt:float):
+    if gate_root==null: return
+    var active:bool=s.gate_mode
+    var stage:int=s.gate_stage
+    var ground:bool=s.ground
+    var at_stand:bool=s.pos.x<-215. and absf(s.pos.z)<140.
+    var docked:bool=active and ground and at_stand and stage in [0,1,8]
+    gate_dock=move_toward(gate_dock,1. if docked else 0.,(dt*1.4) if dt>0. else 1.)
+    var data:Array=Jet.FLEET[s.kind]
+    var L:float=data[1]
+    var r:float=data[3]*.5
+    var door_y:float=2.2+r*.72
+    var tip_x:float=s.pos.x-L*.5+L*.115
+    var span_scale:float=clampf((tip_x+354.)/26.,.32,2.45)
+    gate_bridge.visible=gate_root.visible and active and gate_dock>.002 and ground and at_stand
+    gate_bridge.position=Vector3(-354,door_y,0)
+    gate_bridge.scale.x=lerpf(.4,span_scale,gate_dock)
+    var at_gate_now:=active and ground and at_stand
+    gate_bus.visible=at_gate_now and stage==0
+    if gate_bus.visible:
+        var prog:=clampf(s.boarding,0.,1.)
+        gate_bus.position=Vector3(-352.+40.*sin(prog*PI),0.,7.8)
+        gate_bus.rotation.y=PI*.5 if prog<.5 else -PI*.5
+    gate_loader.visible=at_gate_now and (stage==0 or stage==1)
+    if gate_loader.visible:
+        gate_loader.position=Vector3(-262,-.15 if stage==1 else .0,5.35)
+    for i in gate_cases.size():
+        var item:MeshInstance3D=gate_cases[i]
+        var p:=fposmod(s.baggage*3.4+float(i)/float(gate_cases.size()),1.)
+        item.visible=gate_loader.visible and stage==0 and s.baggage<1.
+        if item.visible:
+            item.position=Vector3(-258.8-5.2*p,1.72+3.15*p,5.35)
+            item.rotation=Vector3(.49,0.,0.)
+    gate_fuel.visible=at_gate_now and stage<=1
+    if gate_fuel.visible:
+        var fp:=smoothstep(0.,.32,s.boarding)
+        gate_fuel.position=Vector3(lerpf(-356.,-292.,fp),0.,-14.)
+        gate_fuel.rotation.y=PI*.5
+    gate_catering.visible=at_gate_now and stage<=1
+    if gate_catering.visible:
+        var cp:=smoothstep(0.,.42,s.boarding)
+        gate_catering.position=Vector3(lerpf(-356.,-296.,cp),0.,15.5)
+        gate_catering.rotation.y=PI*.5
+    gate_tug.visible=active and stage==2 and ground
+    if gate_tug.visible:
+        var fwd:=Vector3(sin(s.hdg),0.,-cos(s.hdg))
+        gate_tug.position=s.pos+fwd*(L*.5+3.)
+        gate_tug.position.y=0.
+        gate_tug.rotation.y=-s.hdg
+    gate_cones.visible=at_gate_now and stage in [0,1,8]
 
 func lighting(s):
     var a:float=(s.hour-6.)*PI/12.

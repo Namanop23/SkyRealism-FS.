@@ -38,5 +38,21 @@
  "alt50": "Fifty.",
  "alt30": "Thirty.",
  "alt20": "Twenty.",
- "alt10": "Ten."
+ "alt10": "Ten.",
+ "boarding": "Coastal two three, Bay Ground. Boarding is under way at Gate Alpha one. Call me when you are ready for pushback.",
+ "boarded": "Coastal two three, Bay Ground. Doors closed. Report ready for pushback.",
+ "pushback": "Coastal two three, Bay Ground. Pushback approved. Face south on Alpha.",
+ "pushback_done": "Coastal two three, Bay Ground. Pushback complete. Start engines and taxi on Alpha to runway three six.",
+ "hold_short": "Coastal two three, Bay Ground. Hold short of runway three six. Contact Tower one one eight decimal seven.",
+ "pilot_hold": "Tower, Coastal two three. Holding short of runway three six, ready for departure.",
+ "takeoff_clearance": "Coastal two three, Bay Tower. Runway three six, cleared for takeoff. Wind calm.",
+ "taxi_in": "Coastal two three, Bay Ground. Taxi to Gate Alpha one. Welcome home.",
+ "gate_arrived": "Coastal two three, Bay Ground. Chocks on. Engines off. Flight complete.",
+ "cabin_board": "Ladies and gentlemen, welcome aboard SkyRealism flight two three to Meridian Bay. Please stow your cabin baggage and fasten your seat belts.",
+ "cabin_ready": "Cabin crew, doors for departure. Ladies and gentlemen, this is your captain speaking. We are ready for pushback.",
+ "cabin_takeoff": "Cabin crew, take your seats for departure. We are cleared for takeoff.",
+ "cabin_climb": "Ladies and gentlemen, we have reached our cruising altitude. You may now use your electronic devices.",
+ "cabin_descent": "Ladies and gentlemen, we are beginning our descent into Meridian Bay. Please return to your seats.",
+ "cabin_landed": "Ladies and gentlemen, we have landed at Meridian Bay. Please remain seated until the seat belt sign is switched off.",
+ "cabin_arrive": "Welcome to Meridian Bay. Please take all personal belongings with you. We hope to see you again soon."
 }
