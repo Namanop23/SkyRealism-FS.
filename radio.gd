@@ -249,18 +249,17 @@ func play_warning(key:String):
 func tick(s):
     var v:float=s.speed/137.
     var outside:bool=s.camera not in [1,2,3]
-    var power:float=maxf(s.power,.86 if s.reverse else 0.)
+    var n1:float=clampf(maxf(s.power,.86 if s.reverse else 0.),0.,1.)
+    # A shut-down engine still windmills in the airflow, so its note fades in with speed.
+    var windmill:float=0. if s.running else clampf(s.speed/150.,0.,.62)
     var quiet:=radio.playing or callout.playing
     var db:float=-12. if quiet else 0.
     if not outside: db-=4.5
-    engines.volume_db=db-18.+15.*sqrt(power)
-    engines.pitch_scale=.67+.51*power
-    rumble.volume_db=db-25.+13.*power
-    rumble.pitch_scale=.62+1.25*power
-    if not s.running:
-        var gain:=linear_to_db(clampf(s.power*9.,.001,1.))
-        engines.volume_db+=gain
-        rumble.volume_db+=gain
+    # Fan note tracks N1, brighter from outside and softer through the cabin wall.
+    engines.volume_db=db-19.+16.*sqrt(n1)+5.*windmill
+    engines.pitch_scale=(.66+.98*pow(n1,.72))*(1.07 if outside else .96)+.2*windmill
+    rumble.volume_db=db-26.+14.*n1+6.*windmill
+    rumble.pitch_scale=.6+1.15*pow(n1,.8)
     wind.volume_db=db-49.+34.*minf(1.25,v)
     wind.pitch_scale=.65+minf(.63,v*.55)
     noise.volume_db=-15. if s.weather in [2,3] else (-35. if radio.playing else -66.)

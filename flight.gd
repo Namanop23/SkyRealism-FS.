@@ -13,6 +13,21 @@ var mass:=1.0
 var area:=1.0
 var thrust:=1.0
 var height:=3.0
+# Airframe aerodynamics, derived from the real span and wing area in the fleet table.
+var span:=36.0
+var aspect:=10.0
+var oswald:=.8
+var cl_alpha:=5.2
+var cl_max:=1.43
+# Propulsion spool and fuel state.
+var spool_up:=.63
+var spool_down:=.92
+var fuel_kg:=0.0
+var fuel_capacity:=1.0
+var mass_dry:=1.0
+var burn_rate:=.4
+var fuel_flow:=0.0
+var ground_effect:=0.0
 var pos:=Vector3.ZERO
 var bank:=0.0
 var pitch:=0.0
@@ -91,6 +106,23 @@ func configure(k:int,mode:int,w:int,clock:float,wh:float):
     cruise_speed=float(data[10]) if data.size()>10 else 240.
     weather=w
     hour=clock
+    # Real span and area give the aspect ratio, which sets the lift slope and the
+    # induced drag. A380 and 747 therefore fly like low-aspect-ratio aircraft and
+    # the A320, 737 and 787 keep their higher-span efficiency.
+    span=data[2]
+    aspect=span*span/area
+    oswald=.8
+    cl_alpha=TAU*aspect/(2.+sqrt(aspect*aspect+4.))
+    cl_max=1.43
+    # Larger fans accelerate more slowly, so spool time follows engine radius.
+    spool_up=clampf(.63*pow(1.16/data[4],.55),.38,.72)
+    spool_down=spool_up*1.46
+    # Fuel load starts at 60 per cent of tankage, so the configured mass is the
+    # ramp mass and burning fuel lightens the aircraft as it flies.
+    fuel_capacity=mass*.2
+    fuel_kg=fuel_capacity*.6
+    mass_dry=mass-fuel_kg
+    burn_rate=fuel_capacity/(6.*3600.)
     approach_speed=sqrt(2.*mass*G/(1.225*area*1.616))
     if mode==3:
         gate_mode=true
@@ -296,7 +328,20 @@ func physics(dt:float):
         gas=0.
         reverse=false
     var engine_target:=maxf(.04,gas) if running else 0.
-    power=lerpf(power,engine_target,1.-exp(-dt*(.63 if gas>power else .92)))
+    power=lerpf(power,engine_target,1.-exp(-dt*(spool_up if gas>power else spool_down)))
+    # Fuel burn: flow rises with thrust, and the airframe mass falls as fuel is used.
+    fuel_flow=burn_rate*(.45+.55*power) if running else 0.
+    fuel_kg=maxf(0.,fuel_kg-fuel_flow*dt)
+    mass=mass_dry+fuel_kg
+    approach_speed=sqrt(2.*mass*G/(1.225*area*1.616))
+    # Ground effect: within about one span of the surface the wing sees less
+    # induced downwash, so induced drag falls and lift rises slightly.
+    # Induced-drag ratio falls from 1 in free air towards 0 as height over span
+    # approaches zero, the standard proximity approximation for ground effect.
+    var span_agl:=agl()/maxf(span,1.)
+    var ground_x:=16.*span_agl
+    ground_effect=1.-(ground_x*ground_x)/(1.+ground_x*ground_x)
+    var induced:=1./(PI*aspect*oswald)*(1.-.42*ground_effect)
     legs=move_toward(legs,float(gear),dt*.27)
     flap_amount=move_toward(flap_amount,flap/3.,dt*.225)
     spoiler_amount=move_toward(spoiler_amount,float(spoilers),dt*1.62)
@@ -306,7 +351,7 @@ func physics(dt:float):
     var drag0:=.021+flap_amount*.046+legs*.017+spoiler_amount*.113
     var heading_vec:=Vector3(sin(hdg),0.,-cos(hdg))
     var rotation_speed:=approach_speed*1.024
-    var vmax_cl:=1.43+flap_amount*.91
+    var vmax_cl:=cl_max+flap_amount*.91
     var base_cl:=.355+flap_amount*.922
     var cl:=base_cl
     var drift:=Vector3.ZERO
@@ -314,7 +359,7 @@ func physics(dt:float):
         var coeff:float=[1.,1.,.777,.711,.88,.55][weather]
         var force:=thrust_acc if not reverse else -1.45
         var brake:=3.9*coeff if brakes else 0.
-        var resistance:=(.17 if speed<2. and gas<.075 else .128)+q*(drag0+.048*cl*cl)/mass
+        var resistance:=(.17 if speed<2. and gas<.075 else .128)+q*(drag0+induced*1.14*cl*cl)/mass
         speed=maxf(0.,speed+(force-brake-resistance)*dt)
         ground_speed=speed
         pos+=heading_vec*speed*dt
@@ -356,7 +401,7 @@ func physics(dt:float):
         var load:=clampf((speed/rotation_speed-.72)*4.,0.,1.)
         var rot:=maxf(0.,pitch_input)*.215*load
         pitch=move_toward(pitch,rot,.122*dt)
-        cl=clampf(base_cl+pitch*5.6,0.,vmax_cl)
+        cl=clampf(base_cl+pitch*cl_alpha*(1.+.10*ground_effect),0.,vmax_cl)
         if speed>rotation_speed*.845 and q*cl>mass*G and pitch>.047 and not brakes and not spoilers:
             ground=false
             vz=1.0
@@ -392,16 +437,17 @@ func physics(dt:float):
     var accel:=clampf((v_cmd-vz)*(1.05 if not ils else 1.65),-11.,9.4)
     # Fly-by-wire target: use the lift curve to bias toward trimmed flight.
     var need:float=mass*(G+accel)/(maxf(q,1.)*maxf(.53,cos(bank)))
-    var trim:=clampf((need-base_cl)/5.6,-.128,.246)
+    var trim:=clampf((need-base_cl)/cl_alpha,-.128,.246)
     var target_pitch:=clampf(gamma+trim,-.32,.381)
     pitch=move_toward(pitch,target_pitch,dt*(.188 if ils else .164))
     aoa=pitch-gamma+gust*.0055*alpha
     stall=(aoa>.268 or (q*vmax_cl<mass*G*.89 and vz<-.6))
-    cl=clampf(base_cl+5.6*aoa,-.88,vmax_cl)
+    cl=clampf(base_cl+cl_alpha*aoa,-.88,vmax_cl)
+    cl*=1.+.05*ground_effect
     if aoa>.262: cl*=clampf(1.-(aoa-.262)*2.2,.415,1.)
     cl*=1.-.48*spoiler_amount
     var lift_acc:=q*cl/mass
-    var drag_acc:=q*(drag0+.042*cl*cl+maxf(0.,aoa-.252)*.52)/mass
+    var drag_acc:=q*(drag0+induced*cl*cl+maxf(0.,aoa-.252)*.52)/mass
     g_force=lift_acc/G
     vz=clampf(vz+(lift_acc*cos(bank)-G*cos(gamma)+gust*.66*alpha)*dt,-74.,41.)
     speed=clampf(speed+(thrust_acc-drag_acc-G*sin(gamma))*dt,29.,262.)

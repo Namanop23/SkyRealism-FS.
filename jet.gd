@@ -606,8 +606,11 @@ func animate(dt:float,sim):
     for f in spoilers: f.rotation.x=-sim.spoiler_amount*.84
     for f in elevators: f.rotation.x=-sim.stick.y*.38
     for f in ailerons: f.rotation.x=signf(f.position.x)*sim.stick.x*-.38
-    var spin:float=(9. if sim.running else 0.)+sim.power*255.
-    for f in fans: f.rotate_z(dt*spin)
+    # Fan rotation follows N1; a shut-down engine windmills with airspeed.
+    var fan_rate:=pow(clampf(sim.power,0.,1.),.9)*310.
+    if not sim.running: fan_rate=sim.speed*1.15
+    elif sim.ground and sim.power<.08: fan_rate=maxf(fan_rate,18.)
+    for f in fans: f.rotate_z(dt*fan_rate)
     for b in fans_blur: b.visible=sim.running and sim.power>.2
     reverse_amount=move_toward(reverse_amount,1. if sim.ground and sim.reverse and sim.running else 0.,dt*1.6)
     for r in reversers:
